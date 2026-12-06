@@ -46,7 +46,7 @@ services:
     profiles: ["core"]
     hostname: postgres
     ports:
-      - "5432:5432"                   # accès depuis Windows (seed, tests)
+     - "5436:5432"                    # accès depuis Windows (seed, tests)
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}

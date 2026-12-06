@@ -1,0 +1,25 @@
+# Preuve 10 - Injection d'anomalies et de doublons - 2026-12-06T20:34:05+00:00
+# Commande : transaction_generator.py --mode anomalies --count 90 --duplicates 20 --seed 3
+  montant_negatif        10
+  montant_texte          10
+  cc_num_invalide        10
+  trans_num_absent       10
+  date_impossible        10
+  categorie_inconnue     10
+  latitude_invalide      10
+  genre_invalide         10
+  label_invalide         10
+  json_illisible         1
+  doublons_envoyes_2x    20
+Terminé : 131 messages en 3.1 s (43 msg/s), non livrés après flush : 0
+
+# Doublons historiques : renvoi des 50 premières lignes de fraudTest (déjà ingérées) - 2026-12-06T20:34:19+00:00
+# Commande : transaction_generator.py --mode replay --file test --limit 50
+Terminé : 50 messages en 1.5 s (33 msg/s), non livrés après flush : 0
+
+## Offsets Kafka après injection
+  cdc.public.cartes              1057
+  cdc.public.clients             1001
+  fraud.alerts                      0
+  ref.merchants                   693
+  transactions                1853775

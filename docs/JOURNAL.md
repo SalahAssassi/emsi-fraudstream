@@ -85,7 +85,7 @@ bash scripts/kafka_offsets.sh
 | Consommateur bloqué : offset absent de la partition 0 (topics CDC à 3 partitions) | Lire la bonne partition, toujours mettre `--timeout-ms` |
 | Accents illisibles dans la console | `PYTHONIOENCODING=utf-8` |
 
-### Résumé de reprise
+### Résumé de reprise (fin phase 2)
 - **État :** Kafka contient tout l'historique (1 852 394 transactions + 1 200 synthétiques), le snapshot CDC (999 clients, 999 cartes) et les UPDATE simulés, ainsi que 693 commerçants. MinIO est prêt (bucket `lakehouse` vide). Profil `core` démarré.
 - **Prochaine action (phase 3) :** image Spark (PySpark + Delta + hadoop-aws + Great Expectations), profil `spark` ; jobs streaming Bronze (transactions, CDC, commerçants), puis Silver (typage, dédup `trans_num` via MERGE + watermark 10 min, pseudonymisation, GE + quarantaine).
 
@@ -103,4 +103,51 @@ bash scripts/kafka_offsets.sh
 3. Les messages encore dans le tampon mémoire du producteur sont perdus à la sortie du programme.
 4. Bronze conserve la donnée telle que reçue ; le typage et la validation (avec rejet en quarantaine) sont le rôle de Silver. On évite aussi la perte des zéros ou l'arrondi de `cc_num` et `zip`.
 5. Kafka ne garde que le dernier message de chaque clé : le topic se comporte comme une table de référence (une fiche par commerçant) tout en restant dans le flux.
+</details>
+
+## Phase 3 (prévue le 8 déc., réalisée le 6 déc. au soir) : Spark, Bronze, Silver, Great Expectations — **Testé**
+
+### Ce qui a été fait
+1. Image `fraudstream-spark:1.0` (`infra/spark/Dockerfile`) : base pyspark-notebook Spark 4.0.0 déjà présente + JAR Kafka/Delta/S3A + GE 1.11.3 + mlflow-skinny. Service `spark` (profil `spark`, 4 Go).
+2. `src/fraudspark/bronze.py` : 3 flux Kafka → Delta (transactions, cdc, merchants) avec métadonnées Kafka.
+3. `src/fraudspark/quality.py` : 13 règles (GE + quarantaine) ; `silver.py` : typage, dédup (watermark + MERGE), pseudonymisation, CDC → état courant (MERGE upsert/delete).
+4. Mode `--mode anomalies` du générateur (preuve 10).
+5. Test d'acceptation : preuve 11 (volumes, 0 doublon, 0 colonne PII, 91 lignes en quarantaine, rapport GE par batch).
+6. RAM / taille du lakehouse : preuve 12 ; MinIO passé à 768 Mo.
+
+### Commandes clés
+```bash
+docker compose --profile core --profile spark up -d
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/bronze.py --trigger once
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/silver.py --trigger once
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/inspect_silver.py
+```
+
+### Erreurs et solutions
+| Problème | Solution |
+|---|---|
+| `AssertionError` : colonnes Spark créées à l'import | Règles en expressions SQL texte |
+| `CAST_INVALID_INPUT 'douze'` (mode ANSI Spark 4) | `try_cast`, `try_to_timestamp` ; reprise automatique au batch 3 grâce au checkpoint |
+| GE 1.5 incompatible Python 3.13 | GE 1.11.3 |
+| MinIO à 90 % de sa RAM | `mem_limit: 768m` |
+| **Disque C: à 6,9 Go** | Voir `BLOCAGES.md` B01 — action de l'équipe |
+
+### Résumé de reprise
+- **État :** Bronze (1 853 775 / 2 058 / 693) et Silver (1 853 614 transactions, 91 en quarantaine, 65 résultats GE, 999 cartes, 999 clients, 693 commerçants) dans `s3a://lakehouse`. Profils `core` + `spark` démarrés.
+- **Prochaine action (phase 4) :** Gold (étoile, `GROUP BY CUBE`, `kpi_daily`), features sans fuite, entraînement LR/RF/GBT, MLflow (serveur lancé depuis notre image Spark pour économiser le disque), scoring → `gold.fraud_alerts` + topic `fraud.alerts`.
+
+### Quiz de révision (phase 3)
+1. Que contient une ligne Bronze en plus du message, et à quoi sert chaque métadonnée ?
+2. Pourquoi le watermark porte-t-il sur `kafka_timestamp` et non sur l'heure de la transaction ?
+3. Citez 4 transformations de pseudonymisation appliquées en Silver.
+4. Pourquoi le job Silver a-t-il pu reprendre au batch 3 sans dupliquer les batchs 0 à 2 ?
+5. Pourquoi 91 lignes en quarantaine mais plus de 91 motifs de rejet comptés ?
+
+<details><summary>Réponses</summary>
+
+1. Topic, partition, offset (lignée et rejeu précis), horodatage Kafka, `ingested_at` (date d'ingestion), `source` (générateur, debezium, référentiel).
+2. Lors du rejeu historique, les partitions avancent en parallèle et se décalent de plusieurs heures de temps métier : un watermark de 10 min sur l'heure d'événement jetterait des transactions valides. L'heure d'arrivée est monotone ; en temps réel les deux coïncident.
+3. SHA-256 salé de `cc_num`, PAN masqué 6+4, suppression nom/prénom/rue/métier, `dob` → `age_band`, coordonnées arrondies à 2 décimales, `zip` → `zip3`.
+4. Le checkpoint mémorise les batchs validés ; le MERGE insert-only et les écritures `txnAppId/txnVersion` rendent un batch rejoué sans effet.
+5. Une ligne peut violer plusieurs règles (ex. le JSON illisible viole presque toutes les règles ; « douze » donne `montant_absent` et `montant_hors_bornes`).
 </details>

@@ -1,0 +1,160 @@
+# Preuve 11 - Bronze, Silver, Great Expectations, quarantaine - 2026-12-06T20:41:58+00:00
+# Commande : spark-submit src/fraudspark/inspect_silver.py
+
+## Sortie du job Silver (spark-submit src/fraudspark/silver.py --trigger once, reprise après correction try_cast)
+[silver] batch 3: 253,678 lignes, 61 en quarantaine, GE ÉCHECS
+[silver] batch 4: 38 lignes, 30 en quarantaine, GE ÉCHECS
+[silver] transactions            1,853,614 lignes
+[silver] transactions_rejected          91 lignes
+[silver] quality_results                65 lignes
+[silver] cartes                        999 lignes
+[silver] clients                       999 lignes
+[silver] merchants                     693 lignes
+
+===== 1. Volumes Bronze / Silver =====
+  bronze.transactions              1,853,775
+  bronze.cdc                           2,058
+  bronze.merchants                       693
+  silver.transactions              1,853,614
+  silver.transactions_rejected            91
+  silver.quality_results                  65
+  silver.cartes                          999
+  silver.clients                         999
+  silver.merchants                       693
+
+===== 2. Bronze : répartition par topic / source (métadonnées Kafka) =====
++------------------+--------+-----+
+|kafka_topic       |source  |count|
++------------------+--------+-----+
+|cdc.public.cartes |debezium|1057 |
+|cdc.public.clients|debezium|1001 |
++------------------+--------+-----+
+
++-----------------+-----------------+----------+
+|min(kafka_offset)|max(kafka_offset)|partitions|
++-----------------+-----------------+----------+
+|                0|           653256|         3|
++-----------------+-----------------+----------+
+
+
+===== 3. Silver transactions : unicité de trans_num (déduplication) =====
+  lignes = 1,853,614 ; trans_num distincts = 1,853,614 ; doublons = 0
+  Bronze : 1,853,775 messages, 1,853,695 trans_num distincts (null compté 1 fois)
+
+===== 4. Silver transactions : répartition par source_file =====
++-----------+-------+-------+
+|source_file|      n|fraudes|
++-----------+-------+-------+
+|    doublon|     20|      0|
+|  fraudTest| 555719|   2145|
+| fraudTrain|1296675|   7506|
+|  synthetic|   1200|     11|
++-----------+-------+-------+
+
+
+===== 5. Pseudonymisation : schéma Silver (aucune colonne first/last/street/dob/cc_num/job) =====
+  colonnes : trans_num, trans_ts, trans_date, card_hash, cc_masked, merchant, merchant_id, category, amt, gender, city, state, zip3, client_lat, client_long, city_pop, age_band, merch_lat, merch_long, is_fraud, source_file, kafka_partition, kafka_offset, kafka_timestamp, silver_processed_at
+  colonnes PII présentes : aucune
++--------------------------------+-------------------+----------------------------------------------------------------+-------------------+-----------+-----+--------+----+----------+-----------+--------+
+|trans_num                       |trans_ts           |card_hash                                                       |cc_masked          |category   |amt  |age_band|zip3|client_lat|client_long|is_fraud|
++--------------------------------+-------------------+----------------------------------------------------------------+-------------------+-----------+-----+--------+----+----------+-----------+--------+
+|02b32b5986d7c6d78abfb0ba0a129954|2019-01-17 10:35:06|60c7abe8d0211cce7675f21cbf5cbf08e8c8c7cddf3935b8ad7390d772ae9cab|604955*3109        |food_dining|85.76|66+     |752 |32.77     |-96.74     |0       |
+|048c5a7f26c5eb6f5d1b1122f82004a2|2019-01-17 21:45:35|738051d9b3b8770c3c2af2265139d0466e7c8b546f8d376ab68e5c32278171af|481083*********4272|kids_pets  |12.54|26-35   |648 |36.77     |-94.05     |0       |
+|088e25661b29cd1f0f9ce0544692eee4|2019-01-17 14:26:05|54a4ac3b3e7943b874bd24d2d8ee5b1ac278adaaef8882f1bb8be2736f73e0d8|416975******3568   |kids_pets  |83.89|46-55   |170 |40.22     |-76.54     |0       |
++--------------------------------+-------------------+----------------------------------------------------------------+-------------------+-----------+-----+--------+----+----------+-----------+--------+
+only showing top 3 rows
+
+===== 6. Quarantaine : nombre de lignes par motif de rejet =====
++------------------------+-----+
+|motif                   |count|
++------------------------+-----+
+|categorie_inconnue      |11   |
+|cc_num_invalide         |11   |
+|date_invalide           |11   |
+|genre_invalide          |11   |
+|label_invalide          |11   |
+|lat_commercant_invalide |1    |
+|latitude_invalide       |11   |
+|long_commercant_invalide|1    |
+|longitude_invalide      |1    |
+|montant_absent          |11   |
+|montant_hors_bornes     |21   |
+|trans_num_absent        |11   |
+|trans_num_invalide      |11   |
++------------------------+-----+
+
++--------------------------------+-----+-------------+----------------+-------------------------------------+------------+
+|trans_num                       |amt  |category     |cc_masked       |rejection_reasons                    |kafka_offset|
++--------------------------------+-----+-------------+----------------+-------------------------------------+------------+
+|63f1aaa3befa4aa0a194505de46aa3c6|45.8 |grocery_net  |423955******4407|[latitude_invalide]                  |605515      |
+|756b9df85da14286aaebe527049211ec|60.89|crypto_casino|442516******6168|[categorie_inconnue]                 |605516      |
+|39b93311f05e4a96bfd121b03938336a|28.75|crypto_casino|374238*****4200 |[categorie_inconnue]                 |605525      |
+|a76b1cd1e79b4f65a57631cb46c5332c|NULL |shopping_net |499626******8679|[montant_absent, montant_hors_bornes]|605529      |
+|b5d97670b3d448a799017ba35e367e17|59.71|crypto_casino|482665******5236|[categorie_inconnue]                 |605531      |
++--------------------------------+-----+-------------+----------------+-------------------------------------+------------+
+only showing top 5 rows
+
+===== 7. Great Expectations : expectations en échec (par batch) =====
++--------+------------+------+------+
+|batch_id|expectations|echecs|lignes|
++--------+------------+------+------+
+|       0|          13|     0|534663|
+|       1|          13|     0|530664|
+|       2|          13|     0|534662|
+|       3|          13|     9|253678|
+|       4|          13|     8|    38|
++--------+------------+------+------+
+
++--------+-----------------------------------+---------+----------------+---------------------+
+|batch_id|expectation                        |column   |unexpected_count|unexpected_percent   |
++--------+-----------------------------------+---------+----------------+---------------------+
+|3       |expect_column_values_to_not_be_null|amt      |7               |0.002759403653450437 |
+|3       |expect_column_values_to_be_between |amt      |5               |0.001971056999026298 |
+|3       |expect_column_values_to_be_in_set  |category |4               |0.0015768020876859642|
+|3       |expect_column_values_to_match_regex|cc_num   |10              |0.00394200521921491  |
+|3       |expect_column_values_to_be_in_set  |gender   |7               |0.002759403653450437 |
+|3       |expect_column_values_to_be_in_set  |is_fraud |8               |0.0031536041753719283|
+|3       |expect_column_values_to_be_between |lat      |5               |0.001971002609607455 |
+|3       |expect_column_values_to_not_be_null|trans_num|9               |0.003547804697293419 |
+|3       |expect_column_values_to_not_be_null|trans_ts |6               |0.0023652031315289463|
+|4       |expect_column_values_to_not_be_null|amt      |4               |10.526315789473683   |
+|4       |expect_column_values_to_be_between |amt      |5               |14.705882352941178   |
+|4       |expect_column_values_to_be_in_set  |category |6               |16.216216216216218   |
+|4       |expect_column_values_to_be_in_set  |gender   |3               |8.108108108108109    |
+|4       |expect_column_values_to_be_in_set  |is_fraud |2               |5.405405405405405    |
+|4       |expect_column_values_to_be_between |lat      |5               |13.513513513513514   |
+|4       |expect_column_values_to_not_be_null|trans_num|2               |5.263157894736842    |
+|4       |expect_column_values_to_not_be_null|trans_ts |5               |13.157894736842104   |
++--------+-----------------------------------+---------+----------------+---------------------+
+
+
+===== 8. Référentiels issus du CDC =====
++-------+-----+
+| statut|count|
++-------+-----+
+|bloquee|   22|
+| active|  977|
++-------+-----+
+
++-------+----------------+--------+------+------+-----------------------+
+|card_id|cc_masked       |plafond |statut|cdc_op|updated_at             |
++-------+----------------+--------+------+------+-----------------------+
+|270    |352566******6629|15000.00|active|u     |2026-12-06 20:17:51.331|
++-------+----------------+--------+------+------+-----------------------+
+
++---------+------+-----------+-----+----+----------+--------+------+
+|client_id|gender|city       |state|zip3|client_lat|age_band|cdc_op|
++---------+------+-----------+-----+----+----------+--------+------+
+|5        |M     |Morrowville|KS   |669 |39.86     |18-25   |r     |
+|10       |F     |North East |PA   |164 |42.2      |26-35   |r     |
+|31       |F     |Sun City   |CA   |925 |33.75     |46-55   |r     |
++---------+------+-----------+-----+----+----------+--------+------+
+only showing top 3 rows
++-----------+------------------------------------+------------------------------+------------+--------------------------------+------+
+|merchant_id|merchant                            |merchant_name                 |category    |updated_at                      |cdc_op|
++-----------+------------------------------------+------------------------------+------------+--------------------------------+------+
+|Mb64e0e44cd|fraud_Adams, Kovacek and Kuhlman    |Adams, Kovacek and Kuhlman    |grocery_net |2026-12-06T20:14:52.455992+00:00|u     |
+|M77cc5c828f|fraud_Ankunding LLC                 |Ankunding LLC                 |shopping_net|2026-12-06T20:14:52.455992+00:00|u     |
+|M10734fb6bb|fraud_Armstrong, Walter and Gottlieb|Armstrong, Walter and Gottlieb|food_dining |2026-12-06T20:14:52.455992+00:00|u     |
++-----------+------------------------------------+------------------------------+------------+--------------------------------+------+
+only showing top 3 rows

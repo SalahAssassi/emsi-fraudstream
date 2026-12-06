@@ -29,3 +29,8 @@ CREATE TABLE cartes (
     created_at  TIMESTAMP NOT NULL DEFAULT now(),
     updated_at  TIMESTAMP NOT NULL DEFAULT now()
 );
+
+-- CDC : pour les UPDATE/DELETE, Debezium publie l'image complete "avant"
+-- (sinon seule la cle primaire est connue dans le champ "before")
+ALTER TABLE clients REPLICA IDENTITY FULL;
+ALTER TABLE cartes  REPLICA IDENTITY FULL;

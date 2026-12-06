@@ -1,0 +1,26 @@
+# Preuve 02 - Un UPDATE sur cartes apparaît dans cdc.public.cartes
+# Date : 2026-12-06T19:50:18+00:00
+
+## 1. Statut du connecteur (GET /connectors/pg-bank-cdc/status)
+{"name":"pg-bank-cdc","connector":{"state":"RUNNING","worker_id":"172.26.0.4:8083"},"tasks":[{"id":0,"state":"RUNNING","worker_id":"172.26.0.4:8083"}],"type":"source"}
+
+## 2. SQL exécuté sur PostgreSQL (ligne de test)
+INSERT INTO clients(first_name,last_name,gender,city,state,zip) VALUES ('TEST','CDC','M','Testville','NY','00000') RETURNING client_id;
+INSERT INTO cartes(cc_num,client_id,plafond) SELECT '0000000000000000', client_id, 5000 FROM clients WHERE first_name='TEST' AND last_name='CDC';
+UPDATE cartes SET plafond=8000.00, statut='bloquee', updated_at=now() WHERE cc_num='0000000000000000';
+ client_id 
+-----------
+         1
+(1 row)
+
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+
+## 3. Topics créés par Debezium
+cdc.public.cartes
+cdc.public.clients
+
+## 4. Messages du topic cdc.public.cartes (op c = insert, u = update)
+{"card_id":1}	{"before":null,"after":{"card_id":1,"cc_num":"0000000000000000","client_id":1,"plafond":"5000.00","statut":"active","created_at":1796586619469,"updated_at":1796586619469},"source":{"version":"2.7.4.Final","connector":"postgresql","name":"cdc","ts_ms":1796586619472,"snapshot":"false","db":"bank","sequence":"[null,\"26737656\"]","ts_us":1796586619472736,"ts_ns":1796586619472736000,"schema":"public","table":"cartes","txId":748,"lsn":26737656,"xmin":null},"transaction":null,"op":"c","ts_ms":1796586619778,"ts_us":1796586619778835,"ts_ns":1796586619778835589}
+{"card_id":1}	{"before":{"card_id":1,"cc_num":"0000000000000000","client_id":1,"plafond":"5000.00","statut":"active","created_at":1796586619469,"updated_at":1796586619469},"after":{"card_id":1,"cc_num":"0000000000000000","client_id":1,"plafond":"8000.00","statut":"bloquee","created_at":1796586619469,"updated_at":1796586619469},"source":{"version":"2.7.4.Final","connector":"postgresql","name":"cdc","ts_ms":1796586619472,"snapshot":"false","db":"bank","sequence":"[null,\"26738160\"]","ts_us":1796586619472736,"ts_ns":1796586619472736000,"schema":"public","table":"cartes","txId":748,"lsn":26738160,"xmin":null},"transaction":null,"op":"u","ts_ms":1796586619779,"ts_us":1796586619779604,"ts_ns":1796586619779604595}

@@ -1,0 +1,24 @@
+# Preuve 09 - Les journaux Kafka survivent à la suppression du conteneur (volume kafka_data) - 2026-12-06T20:16:04+00:00
+## Avant : offsets
+  cdc.public.cartes               999
+  cdc.public.clients              999
+  fraud.alerts                      0
+  ref.merchants                   693
+  transactions                1852394
+
+## docker compose rm -sf kafka ; docker compose --profile core up -d kafka
+ Container fraudstream-kafka-1 Removed 
+ Container fraudstream-kafka-1 Started 
+
+## Après recréation du conteneur : offsets
+  cdc.public.cartes               999
+  cdc.public.clients              999
+  fraud.alerts                      0
+  ref.merchants                   693
+  transactions                1852394
+
+## Volume
+fraudstream_kafka_data -> /var/lib/docker/volumes/fraudstream_kafka_data/_data
+
+## Statut du connecteur après redémarrage de Kafka
+{"name":"pg-bank-cdc","connector":{"state":"RUNNING","worker_id":"172.26.0.4:8083"},"tasks":[{"id":0,"state":"RUNNING","worker_id":"172.26.0.4:8083"}],"type":"source"}

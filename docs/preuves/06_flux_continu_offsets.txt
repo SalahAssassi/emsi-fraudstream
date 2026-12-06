@@ -1,0 +1,44 @@
+# Preuve 06 - Transactions et événements CDC en continu dans Kafka - 2026-12-06T20:16:50+00:00
+# Générateur : transaction_generator.py --mode synthetic --rate 20 --duration 60 --seed 7
+# Simulateur : cdc_simulator.py --count 60 --interval 1 --seed 7
+
+## T0 = 20:16:50 (offsets de fin = nombre de messages par topic)
+  cdc.public.cartes               999
+  cdc.public.clients              999
+  fraud.alerts                      0
+  ref.merchants                   693
+  transactions                1852394
+
+## T0+30s = 20:17:21
+  cdc.public.cartes              1029
+  cdc.public.clients             1000
+  fraud.alerts                      0
+  ref.merchants                   693
+  transactions                1852978
+
+## Fin (T0+~65s) = 20:17:57
+  cdc.public.cartes              1057
+  cdc.public.clients             1001
+  fraud.alerts                      0
+  ref.merchants                   693
+  transactions                1853594
+
+## Sortie du générateur
+Mode synthétique : 999 cartes, 20.0 tx/s, taux de fraude 0.50%
+      1,000 transactions synthétiques envoyées
+Terminé : 1,200 messages en 61.1 s (20 msg/s), non livrés après flush : 0
+
+## Sortie du simulateur CDC (extrait)
+[1] plafond       -> (230, Decimal('2000.00'))
+[2] plafond       -> (440, Decimal('1000.00'))
+[3] plafond       -> (5, Decimal('7500.00'))
+[4] plafond       -> (216, Decimal('7500.00'))
+[5] plafond       -> (411, Decimal('7500.00'))
+[6] plafond       -> (391, Decimal('1000.00'))
+...
+[59] plafond       -> (539, Decimal('2000.00'))
+[60] plafond       -> (270, Decimal('15000.00'))
+60 UPDATE exécutés
+
+## Dernier événement de cdc.public.cartes, partition 0 (op=u, before/after)
+{"before":{"card_id":270,"cc_num":"3525668150756629","client_id":269,"plafond":"5000.00","statut":"active","created_at":1796587778462,"updated_at":1796587778462},"after":{"card_id":270,"cc_num":"3525668150756629","client_id":269,"plafond":"15000.00","statut":"active","created_at":1796587778462,"updated_at":1796588271331},"source":{"version":"2.7.4.Final","connector":"postgresql","name":"cdc","ts_ms":1796588271331,"snapshot":"false","db":"bank","sequence":"[\"27807240\",\"27807304\"]","ts_us":1796588271331792,"ts_ns":1796588271331792000,"schema":"public","table":"cartes","txId":873,"lsn":27807304,"xmin":null},"transaction":null,"op":"u","ts_ms":1796588271390,"ts_us":1796588271390681,"ts_ns":1796588271390681840}

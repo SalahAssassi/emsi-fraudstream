@@ -1,0 +1,10 @@
+# Preuve 05 - Rejeu complet fraudTrain + fraudTest vers le topic transactions (après ajout du volume Kafka) - 2026-12-06T20:14:53+00:00
+# Commande : .venv/Scripts/python src/sources/transaction_generator.py --mode replay --file both --report-every 250000
+    250,000 messages envoyés (fraudTrain)
+    500,000 messages envoyés (fraudTrain)
+    750,000 messages envoyés (fraudTrain)
+  1,000,000 messages envoyés (fraudTrain)
+  1,250,000 messages envoyés (fraudTrain)
+  1,500,000 messages envoyés (fraudTest)
+  1,750,000 messages envoyés (fraudTest)
+Terminé : 1,852,394 messages en 59.3 s (31,248 msg/s), non livrés après flush : 0

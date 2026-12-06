@@ -1,0 +1,36 @@
+# Preuve 04 - Profil du dataset - 2026-12-06T20:13:10+00:00
+# Commande : .venv/Scripts/python src/sources/profile_dataset.py
+== fraudTrain.csv
+  lignes              : 1,296,675
+  fraudes             : 7,506 (0.579%)
+  période             : 2019-01-01 00:00:18 -> 2020-06-21 12:13:37
+  cartes (cc_num)     : 983
+  personnes uniques   : 983
+  commerçants         : 693  catégories : 14
+  montant moyen/médian: 70.35 / 47.52  max 28948.90
+== fraudTest.csv
+  lignes              : 555,719
+  fraudes             : 2,145 (0.386%)
+  période             : 2020-06-21 12:14:25 -> 2020-12-31 23:59:34
+  cartes (cc_num)     : 924
+  personnes uniques   : 924
+  commerçants         : 693  catégories : 14
+  montant moyen/médian: 69.39 / 47.29  max 22768.11
+== TOTAL
+  lignes              : 1,852,394
+  fraudes             : 9,651 (0.521%)
+  période             : 2019-01-01 00:00:18 -> 2020-12-31 23:59:34
+  cartes (cc_num)     : 999
+  personnes uniques   : 999
+  commerçants         : 693  catégories : 14
+  montant moyen/médian: 70.06 / 47.45  max 28948.90
+Cartes rattachées à plusieurs personnes : 0
+Commerçants avec plusieurs catégories   : 7
+Longueur de cc_num (min/max)            : 11 19
+
+# Base bank après seed_bank.py (999/999) puis cdc_simulator.py (d où les cartes bloquées) :
+ clients | cartes | cartes_bloquees 
+---------+--------+-----------------
+     999 |    999 |              11
+(1 row)
+

@@ -1,0 +1,18 @@
+# Preuve 07 - MinIO : bucket lakehouse - 2026-12-06T20:13:25+00:00
+## mc ls local/
+[2026-12-06 20:07:20 UTC]     0B lakehouse/
+## mc admin info local
+●  localhost:9000
+   Uptime: 6 minutes 
+   Version: 2025-04-22T22:12:26Z
+   Network: 1/1 OK 
+   Drives: 1/1 OK 
+   Pool: 1
+
+┌──────┬───────────────────────┬─────────────────────┬──────────────┐
+│ Pool │ Drives Usage          │ Erasure stripe size │ Erasure sets │
+│ 1st  │ 2.0% (total: 956 GiB) │ 1                   │ 1            │
+└──────┴───────────────────────┴─────────────────────┴──────────────┘
+
+0 B Used, 1 Bucket, 0 Objects
+1 drive online, 0 drives offline, EC:0

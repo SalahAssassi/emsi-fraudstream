@@ -19,14 +19,28 @@ cp .env.example .env      # puis choisir un vrai mot de passe dans .env
 ## Lancement (par profil)
 | Profil | Services | Statut |
 |---|---|---|
-| `core` | Kafka (KRaft), PostgreSQL, Kafka Connect/Debezium, Kafka UI | ✅ testé |
+| `core` | Kafka (KRaft), PostgreSQL, Kafka Connect/Debezium, Kafka UI, MinIO | ✅ testé |
 | `spark`, `mlops`, `viz`, `gov` | à venir | — |
 
 ```bash
+# 1. Environnement Python (une seule fois)
+py -3.11 -m venv .venv && .venv/Scripts/python -m pip install -r requirements.txt
+
+# 2. Infrastructure de base
 docker compose --profile core up -d
-bash scripts/register_connector.sh          # enregistre le connecteur CDC Debezium
+bash scripts/register_connector.sh          # connecteur CDC Debezium
+bash scripts/create_topics.sh               # topics transactions, ref.merchants, fraud.alerts
+
+# 3. Données sources
+export PYTHONIOENCODING=utf-8
+.venv/Scripts/python src/sources/seed_bank.py                              # 999 clients/cartes
+.venv/Scripts/python src/sources/publish_merchants.py                      # 693 commerçants
+.venv/Scripts/python src/sources/transaction_generator.py --mode replay    # 1,85 M transactions (~1 min)
+.venv/Scripts/python src/sources/transaction_generator.py --mode synthetic --rate 20   # flux continu
+.venv/Scripts/python src/sources/cdc_simulator.py --count 0 --interval 2              # UPDATE continus
+bash scripts/kafka_offsets.sh                                              # compteurs par topic
 ```
-Interfaces : Kafka UI http://localhost:8080 · API Kafka Connect http://localhost:8083
+Interfaces : Kafka UI http://localhost:8080 · API Kafka Connect http://localhost:8083 · Console MinIO http://localhost:9001
 
 Arrêt : `docker compose --profile core stop` (ou `down` ; `down -v` supprime aussi les données).
 

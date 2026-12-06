@@ -31,9 +31,8 @@ MSYS_NO_PATHCONV=1 docker exec -e KAFKA_HEAP_OPTS="-Xmx128m" fraudstream-kafka-1
 | Git Bash transforme `/opt/kafka/...` en chemin Windows | `MSYS_NO_PATHCONV=1` devant `docker exec` / `docker run` |
 | Logs `NOT_COORDINATOR` au démarrage de Connect | Normal, transitoire (élection du coordinateur de groupe) |
 
-### Résumé de reprise
-- **État :** profil `core` = Kafka + PostgreSQL + Kafka Connect/Debezium + Kafka UI, opérationnel et testé. Base `bank` vide (lignes de test supprimées).
-- **Prochaine action (7 déc.) :** MinIO (profil `core`, bucket `lakehouse`), script de seed des 1 000 clients/cartes du dataset, simulateur d'UPDATE, générateur Python de transactions vers le topic `transactions` (clé `cc_num`, `flush()`).
+### Résumé de reprise (fin phase 1)
+- Profil `core` opérationnel ; base `bank` vide. Suite : phase 2.
 
 ### Quiz de révision (6 déc.)
 1. Pourquoi Debezium a-t-il besoin de `wal_level=logical` ?
@@ -49,4 +48,59 @@ MSYS_NO_PATHCONV=1 docker exec -e KAFKA_HEAP_OPTS="-Xmx128m" fraudstream-kafka-1
 3. Il est remplacé par `${env:POSTGRES_PASSWORD}`, résolu par l'`EnvVarConfigProvider` du worker Connect à partir de la variable d'environnement venue de `.env`.
 4. `null` (ou seulement la clé primaire) : PostgreSQL n'écrit pas l'ancienne ligne dans le WAL.
 5. Non : l'offset (LSN) est stocké dans `_connect_offsets` et le slot de réplication retient le WAL non lu.
+</details>
+
+## Phase 2 (prévue le 7 déc., réalisée le 6 déc. au soir) : MinIO + seed + sources — **Testé**
+
+### Ce qui a été fait
+1. Environnement Python `.venv` (3.11) + `requirements.txt`.
+2. MinIO : images officielles indisponibles → `bitnamilegacy/minio:2025.4.22` ; bucket `lakehouse` créé automatiquement. Preuve `07_minio_bucket.txt`.
+3. `scripts/create_topics.sh` : `transactions` (rétention infinie), `ref.merchants` (compacté), `fraud.alerts`.
+4. Profil du dataset (`profile_dataset.py`) → preuve 04.
+5. `seed_bank.py` : 999 clients et 999 cartes réels (1 carte par client dans ce dataset).
+6. `publish_merchants.py` : 693 commerçants dans `ref.merchants`.
+7. `transaction_generator.py` (replay / synthetic / both) : rejeu complet 1 852 394 messages en 59 s. Preuve 05.
+8. `cdc_simulator.py` : UPDATE plafond / blocage / déblocage / déménagement.
+9. **Correction importante** : Kafka n'avait pas de volume → ajout de `kafka_data`, conteneur recréé, données rejouées, persistance prouvée. Preuve 09.
+10. Test d'acceptation flux continu : preuve 06. RAM du profil core : ~1,4 Go (preuve 08).
+
+### Commandes clés
+```bash
+docker compose --profile core up -d
+bash scripts/register_connector.sh && bash scripts/create_topics.sh
+.venv/Scripts/python src/sources/seed_bank.py
+.venv/Scripts/python src/sources/publish_merchants.py
+.venv/Scripts/python src/sources/transaction_generator.py --mode replay          # ~1 min
+.venv/Scripts/python src/sources/transaction_generator.py --mode synthetic --rate 20
+.venv/Scripts/python src/sources/cdc_simulator.py --count 0 --interval 2
+bash scripts/kafka_offsets.sh
+```
+
+### Erreurs et solutions
+| Problème | Solution |
+|---|---|
+| `minio/minio` : *pull access denied* ; quay.io : 401 | `bitnamilegacy/minio:2025.4.22` (D10) |
+| Journaux Kafka dans la couche éphémère du conteneur | Volume `kafka_data` (D12) |
+| Synthétiques 2026 avant l'historique 2019 dans le topic de test | Topic recréé, rejeu chronologique d'abord (D14) |
+| Consommateur bloqué : offset absent de la partition 0 (topics CDC à 3 partitions) | Lire la bonne partition, toujours mettre `--timeout-ms` |
+| Accents illisibles dans la console | `PYTHONIOENCODING=utf-8` |
+
+### Résumé de reprise
+- **État :** Kafka contient tout l'historique (1 852 394 transactions + 1 200 synthétiques), le snapshot CDC (999 clients, 999 cartes) et les UPDATE simulés, ainsi que 693 commerçants. MinIO est prêt (bucket `lakehouse` vide). Profil `core` démarré.
+- **Prochaine action (phase 3) :** image Spark (PySpark + Delta + hadoop-aws + Great Expectations), profil `spark` ; jobs streaming Bronze (transactions, CDC, commerçants), puis Silver (typage, dédup `trans_num` via MERGE + watermark 10 min, pseudonymisation, GE + quarantaine).
+
+### Quiz de révision (phase 2)
+1. Pourquoi le topic `transactions` a-t-il une rétention infinie, et quel rapport avec Kappa ?
+2. Pourquoi le volume `kafka_data` était-il indispensable ?
+3. Que se passe-t-il si on oublie `producer.flush()` ?
+4. Pourquoi les messages sont-ils entièrement en texte dans Bronze ?
+5. Qu'est-ce qu'un topic compacté et pourquoi l'utiliser pour `ref.merchants` ?
+
+<details><summary>Réponses</summary>
+
+1. En Kappa, le retraitement se fait en relisant le journal depuis `earliest` : il faut donc conserver tout l'historique.
+2. Sans volume, les journaux étaient dans la couche du conteneur : `docker compose down` effaçait tout l'historique.
+3. Les messages encore dans le tampon mémoire du producteur sont perdus à la sortie du programme.
+4. Bronze conserve la donnée telle que reçue ; le typage et la validation (avec rejet en quarantaine) sont le rôle de Silver. On évite aussi la perte des zéros ou l'arrondi de `cc_num` et `zip`.
+5. Kafka ne garde que le dernier message de chaque clé : le topic se comporte comme une table de référence (une fiche par commerçant) tout en restant dans le flux.
 </details>

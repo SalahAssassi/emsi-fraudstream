@@ -1,0 +1,13 @@
+# Preuve 08 - RAM profil core (avec MinIO) - 2026-12-06T20:13:25+00:00
+NAME                     MEM USAGE / LIMIT   MEM %
+fraudstream-minio-1      227MiB / 512MiB     44.34%
+fraudstream-kafka-ui-1   217MiB / 512MiB     42.39%
+fraudstream-connect-1    494.4MiB / 1GiB     48.29%
+fraudstream-postgres-1   46.95MiB / 512MiB   9.17%
+fraudstream-kafka-1      441.9MiB / 1GiB     43.15%
+
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          16        16        15.25GB   0B (0%)
+Containers      23        5         711.2MB   224.6MB (31%)
+Local Volumes   43        27        2.426GB   120.8MB (4%)
+Build Cache     32        0         2.633GB   2.202GB

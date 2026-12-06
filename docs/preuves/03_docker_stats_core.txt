@@ -1,0 +1,6 @@
+# Preuve 03 - RAM des conteneurs FraudStream (profil core) - 2026-12-06T19:50:46+00:00
+NAME                     MEM USAGE / LIMIT   MEM %     CPU %
+fraudstream-kafka-ui-1   213.2MiB / 512MiB   41.65%    0.09%
+fraudstream-connect-1    471.5MiB / 1GiB     46.05%    2.41%
+fraudstream-postgres-1   45.87MiB / 512MiB   8.96%     0.02%
+fraudstream-kafka-1      286MiB / 1GiB       27.93%    2.67%

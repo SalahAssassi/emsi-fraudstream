@@ -145,12 +145,39 @@ services:
       MINIO_DEFAULT_BUCKETS: lakehouse          # bucket créé automatiquement au démarrage
     volumes:
       - minio_data:/bitnami/minio/data
-    mem_limit: 512m
+    mem_limit: 768m                 # 512m : 90 % atteints pendant les écritures Spark
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:9000/minio/health/live || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # ─────────────────────────────────────────────
+  # Spark (local[4]) : jobs streaming Bronze/Silver/Gold, ML, scoring
+  # Le conteneur reste allumé ; les jobs sont lancés par "docker exec ... spark-submit"
+  # ─────────────────────────────────────────────
+  spark:
+    image: fraudstream-spark:1.0
+    build: ./infra/spark
+    profiles: ["spark"]
+    hostname: spark
+    command: ["sleep", "infinity"]
+    ports:
+      - "4040:4040"                   # Spark UI
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      LAKE: s3a://lakehouse
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-fraudstream}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-fraudstream-minio-dev}
+      AWS_REGION: us-east-1
+      # Sel secret de la pseudonymisation (SHA-256 salé de cc_num) : à définir dans .env
+      PSEUDO_SALT: ${PSEUDO_SALT:-fraudstream-dev-salt}
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+    volumes:
+      - ./src:/opt/fraudstream/src:ro
+      - ./docs/preuves:/opt/fraudstream/preuves
+      - ./data/raw:/data/raw:ro
+    mem_limit: 4g
 
 volumes:
   kafka_data:

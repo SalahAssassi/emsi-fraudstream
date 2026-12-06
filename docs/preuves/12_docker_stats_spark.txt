@@ -1,0 +1,19 @@
+# Preuve 12 - RAM profils core + spark (Spark au repos après les jobs) - 2026-12-06T20:43:12+00:00
+NAME                     MEM USAGE / LIMIT   MEM %
+fraudstream-spark-1      101.3MiB / 4GiB     2.47%
+fraudstream-kafka-1      594.1MiB / 1GiB     58.02%
+fraudstream-minio-1      465MiB / 512MiB     90.83%
+fraudstream-kafka-ui-1   193.5MiB / 512MiB   37.80%
+fraudstream-connect-1    479MiB / 1GiB       46.78%
+fraudstream-postgres-1   46.89MiB / 512MiB   9.16%
+
+## Taille du lakehouse dans MinIO
+432MiB	68 objects	lakehouse/bronze
+269MiB	2786 objects	lakehouse/silver
+155MiB	139 objects	lakehouse/checkpoints
+
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          17        17        16.43GB   0B (0%)
+Containers      24        6         225.6MB   224.6MB (99%)
+Local Volumes   48        27        5.802GB   120.8MB (2%)
+Build Cache     83        0         10.65GB   3.475GB

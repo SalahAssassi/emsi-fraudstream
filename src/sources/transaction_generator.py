@@ -5,6 +5,7 @@ Modes :
   synthetic  : produit des transactions synthétiques au MÊME format, pour les cartes
                réelles de la base 'bank' (date = maintenant)
   both       : replay puis synthetic sans fin (scénario démo)
+  anomalies  : messages volontairement défectueux + doublons (test qualité / quarantaine)
 
 Format du message : toutes les colonnes du CSV en TEXTE (Bronze = brut ; le typage
 est fait en Silver), plus "source_file" (fraudTrain / fraudTest / synthetic).
@@ -140,15 +141,60 @@ def synthetic(producer, rate, duration, fraud_rate, seed, report_every):
     return sent
 
 
+# ──────────────────────────── mode anomalies ───────────────────────────
+CORRUPTIONS = {
+    # nom : fonction qui abîme un enregistrement valide
+    "montant_negatif":    lambda r: r.update(amt="-12.50"),
+    "montant_texte":      lambda r: r.update(amt="douze"),
+    "cc_num_invalide":    lambda r: r.update(cc_num="12AB34"),
+    "trans_num_absent":   lambda r: r.pop("trans_num"),
+    "date_impossible":    lambda r: r.update(trans_date_trans_time="2020-13-45 99:00:00"),
+    "categorie_inconnue": lambda r: r.update(category="crypto_casino"),
+    "latitude_invalide":  lambda r: r.update(lat="123.4567"),
+    "genre_invalide":     lambda r: r.update(gender="X"),
+    "label_invalide":     lambda r: r.update(is_fraud="2"),
+}
+
+
+def anomalies(producer, count, n_duplicates, seed):
+    """Envoie `count` messages défectueux (types en rotation) + 1 JSON illisible,
+    puis `n_duplicates` transactions valides envoyées DEUX fois chacune."""
+    rng = random.Random(seed)
+    cards, merchants, amt_params = load_synthetic_model()
+    kinds = list(CORRUPTIONS)
+    stats = {}
+    for i in range(count):
+        rec = synthetic_record(rng, cards, merchants, amt_params, 0.0)
+        kind = kinds[i % len(kinds)]
+        CORRUPTIONS[kind](rec)
+        rec["source_file"] = "anomalie"
+        key = (rec.get("cc_num") or "inconnu").encode()
+        safe_produce(producer, TOPIC, key, json.dumps(rec).encode())
+        stats[kind] = stats.get(kind, 0) + 1
+    safe_produce(producer, TOPIC, b"inconnu", b'{"trans_num": "json casse", amt: }')
+    stats["json_illisible"] = 1
+    for _ in range(n_duplicates):
+        rec = synthetic_record(rng, cards, merchants, amt_params, 0.0)
+        rec["source_file"] = "doublon"
+        send(producer, rec)
+        send(producer, rec)                     # même trans_num envoyé deux fois
+    stats["doublons_envoyes_2x"] = n_duplicates
+    for k, v in stats.items():
+        print(f"  {k:<22} {v}")
+    return count + 1 + 2 * n_duplicates
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--mode", choices=["replay", "synthetic", "both"], default="replay")
+    ap.add_argument("--mode", choices=["replay", "synthetic", "both", "anomalies"], default="replay")
     ap.add_argument("--file", choices=list(FILES), default="both", help="fichiers rejoués")
     ap.add_argument("--limit", type=int, default=0, help="nb max de lignes rejouées (0 = tout)")
     ap.add_argument("--rate", type=float, default=0, help="messages/s (0 = max)")
     ap.add_argument("--duration", type=float, default=0, help="durée du mode synthétique en s (0 = infini)")
     ap.add_argument("--fraud-rate", type=float, default=0.005)
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--count", type=int, default=90, help="mode anomalies : nb de messages défectueux")
+    ap.add_argument("--duplicates", type=int, default=20, help="mode anomalies : nb de doublons")
     ap.add_argument("--report-every", type=int, default=100_000)
     args = ap.parse_args()
 
@@ -157,6 +203,8 @@ def main():
     try:
         if args.mode in ("replay", "both"):
             total += replay(producer, args.file, args.limit, args.rate, args.report_every)
+        if args.mode == "anomalies":
+            total += anomalies(producer, args.count, args.duplicates, args.seed)
         if args.mode in ("synthetic", "both"):
             srate = args.rate if args.mode == "synthetic" else (args.rate or 10)
             total += synthetic(producer, srate, args.duration, args.fraud_rate, args.seed,

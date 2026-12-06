@@ -1,0 +1,27 @@
+# Secrets : ne JAMAIS commiter
+.env
+*.env
+!.env.example
+
+# Données (fichiers > 100 Mo, données personnelles)
+data/raw/
+data/generated/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Spark / Delta / MLflow locaux
+spark-warehouse/
+metastore_db/
+derby.log
+mlruns/
+checkpoints/
+
+# Divers
+.idea/
+.vscode/
+*.log

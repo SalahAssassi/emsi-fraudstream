@@ -1,0 +1,26 @@
+# Preuve 01 - Connexion PostgreSQL via le réseau Docker
+# Date : 2026-12-06T19:49:20+00:00
+# Commande : docker run --rm --network fraudstream_default --env-file .env postgres:16 sh -c "psql -h postgres ... -c SHOW wal_level -c \dt"
+
+                                                       version                                                        
+----------------------------------------------------------------------------------------------------------------------
+ PostgreSQL 16.14 (Debian 16.14-1.pgdg13+1) on x86_64-pc-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
+(1 row)
+
+ wal_level 
+-----------
+ logical
+(1 row)
+
+ max_replication_slots 
+-----------------------
+ 4
+(1 row)
+
+           List of relations
+ Schema |  Name   | Type  |    Owner    
+--------+---------+-------+-------------
+ public | cartes  | table | fraudstream
+ public | clients | table | fraudstream
+(2 rows)
+

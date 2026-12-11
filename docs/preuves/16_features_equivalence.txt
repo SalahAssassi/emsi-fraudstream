@@ -1,0 +1,18 @@
+# Preuve 16 — Équivalence des features entraînement / temps réel (exécuté le 07/12/2026 15:21)
+# Commande : docker exec fraudstream-spark-1 spark-submit src/fraudspark/verify_features.py
+# Méthode : features calculées sur tout l'historique (entraînement) vs méthode du scoring en flux (historique récent + résumé du passé)
+
+transactions comparées : 300 (cartes : 254)
+  amt                    différences : 0
+  log_amt                différences : 0
+  ratio_moyenne_carte    différences : 0
+  nb_tx_1h               différences : 0
+  nb_tx_24h              différences : 0
+  montant_24h            différences : 0
+  secondes_depuis_prec   différences : 0
+  distance_km            différences : 0
+  heure                  différences : 0
+  jour_semaine           différences : 0
+  est_nuit               différences : 0
+  log_city_pop           différences : 0
+RÉSULTAT : IDENTIQUES

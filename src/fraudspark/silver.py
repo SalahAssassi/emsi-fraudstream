@@ -16,7 +16,7 @@ from pyspark.sql import Window
 from pyspark.sql import functions as F
 from pyspark.sql import types as T
 
-from fraudspark.common import checkpoint, path, spark_session, table_exists, trigger_kwargs
+from fraudspark.common import checkpoint, path, spark_session, table_exists, trigger_kwargs, write_metric
 from fraudspark.quality import GEValidator, add_rejection_reasons
 
 SALT = os.getenv("PSEUDO_SALT", "fraudstream-dev-salt")
@@ -132,7 +132,16 @@ def make_tx_batch_handler(spark):
         merge_insert_only(spark, valid.dropDuplicates(["trans_num"]),
                           path("silver", "transactions"), "trans_num")
         n_rej = rejected.count()
-        print(f"[silver] batch {batch_id}: {df.count():,} lignes, {n_rej:,} en quarantaine, "
+        stats = df.agg(F.count("*").alias("n"),
+                       # latence de bout en bout : arrivée dans Kafka -> écriture Silver
+                       F.avg(F.unix_timestamp(F.current_timestamp()) - F.unix_timestamp("kafka_timestamp"))
+                        .alias("lat_moy"),
+                       F.max(F.unix_timestamp(F.current_timestamp()) - F.unix_timestamp("kafka_timestamp"))
+                        .alias("lat_max")).first()
+        write_metric("silver", batch_id, {"lignes": stats["n"], "quarantaine": n_rej,
+                                          "ge_succes": ok, "latence_moy_s": stats["lat_moy"],
+                                          "latence_max_s": stats["lat_max"]})
+        print(f"[silver] batch {batch_id}: {stats['n']:,} lignes, {n_rej:,} en quarantaine, "
               f"GE {'OK' if ok else 'ÉCHECS'}", flush=True)
         df.unpersist()
     return handle

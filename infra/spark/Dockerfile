@@ -23,7 +23,8 @@ COPY spark-defaults.conf log4j2.properties /usr/local/spark/conf/
 USER ${NB_UID}
 # delta-spark sans dépendances : sinon pip réinstallerait PySpark (déjà dans SPARK_HOME)
 RUN pip install --no-cache-dir --no-deps "delta-spark==4.0.0" \
- && pip install --no-cache-dir "great_expectations==1.11.3" "mlflow-skinny==3.1.1"
+ && pip install --no-cache-dir "great_expectations==1.11.3" "mlflow==3.1.1" "psycopg2-binary==2.9.10" "boto3==1.35.99"
 
 WORKDIR /opt/fraudstream
-ENV PYTHONPATH=/opt/fraudstream/src
+# pyspark/py4j ajoutés : spark-submit les ajoute seul, mais pas le kernel Jupyter (notebooks)
+ENV PYTHONPATH=/opt/fraudstream/src:/usr/local/spark/python:/usr/local/spark/python/lib/py4j-0.10.9.9-src.zip

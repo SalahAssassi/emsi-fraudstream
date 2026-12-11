@@ -1,0 +1,40 @@
+# Preuve 18 — Scoring temps réel (Structured Streaming sur silver.transactions) — 07/12/2026 15:26
+# Étapes : 600 transactions synthétiques (transaction_generator.py --mode synthetic --rate 50 --duration 12 --fraud-rate 0.02 --seed 7)
+#          -> bronze.py --trigger once -> silver.py --trigger once (silver 1 853 614 -> 1 854 214 lignes)
+# Commande : spark-submit src/fraudspark/score.py --mode stream --trigger once --starting-version 5   (version Delta 4 = état avant le trafic)
+
+# NB : un premier passage avait inséré 23 alertes sans les envoyer dans Kafka (anti-jointure évaluée après le MERGE) ;
+#      corrigé (localCheckpoint avant MERGE), alertes 'stream' et checkpoint supprimés, puis relance ci-dessous.
+
+[score] modèle fraudstream-detecteur-fraude v2 (rf), seuil 0.87
+[score] micro-batch 0 (600 tx): 23 nouvelle(s) alerte(s) publiée(s) dans gold.fraud_alerts et fraud.alerts
+[score] micro-batch 0 traité en 39.1 s
+[score] gold.fraud_alerts : 14,581 alertes au total
++-------------------+-----+
+|              motif|count|
++-------------------+-----+
+|depassement_plafond|  367|
+|      carte_bloquee|12210|
+|           score_ml| 2141|
++-------------------+-----+
++------+-----------+-----+
+|  mode|label_connu|count|
++------+-----------+-----+
+| batch|          0|12827|
+| batch|          1| 1731|
+|stream|          0|   17|
+|stream|          1|    6|
++------+-----------+-----+
+real	0m59.459s
+
+fraud.alerts:0:4663
+fraud.alerts:1:5029
+fraud.alerts:2:4889
+
+# Détail des 23 alertes "stream" (requête Spark sur gold.fraud_alerts mode='stream') :
+#   6 portent le label connu is_fraud=1 (dont 5 via le motif score_ml), 17 is_fraud=0
+#   (16 carte_bloquee : le générateur tire aussi des cartes bloquées ; 1 dépassement de plafond).
+# Métrique écrite par le micro-batch (s3://lakehouse/metrics/score/batch_00000000.json) :
+#   {"transactions": 600, "alertes": 23, "duree_s": 38.88, "latence_moy_s": 300.86}
+# La latence de 300 s mesure arrivée Kafka -> alerte en enchaînant À LA MAIN bronze, silver puis score
+# (trigger once). En fonctionnement continu (déclencheurs de 30 s), elle est mesurée en preuve dédiée (phase 5).

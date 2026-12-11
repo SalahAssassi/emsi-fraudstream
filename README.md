@@ -21,7 +21,9 @@ cp .env.example .env      # puis choisir un vrai mot de passe dans .env
 |---|---|---|
 | `core` | Kafka (KRaft), PostgreSQL, Kafka Connect/Debezium, Kafka UI, MinIO | ✅ testé |
 | `spark` | Spark 4.0 + Delta 4.0 (jobs Bronze/Silver/Gold/ML) | ✅ testé |
-| `mlops`, `viz`, `gov` | à venir | — |
+| `mlops` | MLflow (serveur + registre), Airflow 2.10 (LocalExecutor) | ✅ testé |
+| `viz` | Superset 4.1, Prometheus 3.1, Grafana 11.4, exportateur de métriques | voir preuves 23-24 |
+| `gov` | non utilisé : catalogue « as code » à la place d'OpenMetadata (D38) | — |
 
 ```bash
 # 1. Environnement Python (une seule fois)
@@ -46,9 +48,30 @@ bash scripts/kafka_offsets.sh                                              # com
 docker compose --profile core --profile spark up -d
 MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/bronze.py --trigger once
 MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/silver.py --trigger once
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/gold.py
 # (--trigger continuous pour le temps réel)
 ```
-Interfaces : Spark UI http://localhost:4040 (pendant un job) · Kafka UI http://localhost:8080 · API Kafka Connect http://localhost:8083 · Console MinIO http://localhost:9001
+```bash
+# 5. Machine learning et orchestration
+docker compose --profile core --profile spark --profile mlops up -d
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/features.py
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/train.py --models lr,rf,gbt --promote if-better
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/score.py --mode batch --source fraudTest
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/score.py --mode stream   # temps réel
+# ou tout enchaîner : DAG fraudstream_daily dans Airflow (http://localhost:8081, compte admin / AIRFLOW_ADMIN_PASSWORD)
+```
+```bash
+# 6. Restitution et supervision (arrêter d'abord ce qui ne sert pas : budget RAM)
+docker compose --profile core --profile spark --profile viz up -d   # sans mlops : Airflow/MLflow arrêtés
+bash scripts/setup_roles.sh                                                          # rôles MinIO + PostgreSQL
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/publish_analytics.py
+docker exec fraudstream-superset-1 python /app/setup_dashboards.py                 # tableau de bord Superset
+
+# 7. Gouvernance
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/build_catalogue.py      # -> governance/catalogue/catalogue.md
+MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/erase_client.py --client-id N   # simulation (ajouter --execute)
+```
+Interfaces : Spark UI http://localhost:4040 (pendant un job) · Kafka UI http://localhost:8080 · API Kafka Connect http://localhost:8083 · Console MinIO http://localhost:9001 · MLflow http://localhost:5000 · Airflow http://localhost:8081 · Superset http://localhost:8088 · Grafana http://localhost:3000 · Prometheus http://localhost:9090
 
 Arrêt : `docker compose --profile core stop` (ou `down` ; `down -v` supprime aussi les données).
 
@@ -56,3 +79,4 @@ Arrêt : `docker compose --profile core stop` (ou `down` ; `down -v` supprime au
 - `docs/explications/` : une fiche par composant (rôle, choix, fonctionnement, questions).
 - `docs/preuves/` : sorties brutes des tests.
 - `docs/DECISIONS.md`, `docs/JOURNAL.md`, `docs/BLOCAGES.md`.
+- `governance/` : catalogue, rôles, registre RGPD.

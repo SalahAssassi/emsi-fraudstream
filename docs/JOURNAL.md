@@ -151,3 +151,60 @@ MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/i
 4. Le checkpoint mémorise les batchs validés ; le MERGE insert-only et les écritures `txnAppId/txnVersion` rendent un batch rejoué sans effet.
 5. Une ligne peut violer plusieurs règles (ex. le JSON illisible viole presque toutes les règles ; « douze » donne `montant_absent` et `montant_hors_bornes`).
 </details>
+
+## Phase 4 (prévue le 9 déc., réalisée les 6 et 7 déc.) : Gold, features, ML, MLflow, scoring — **Testé**
+
+### Ce qui a été fait
+- **Gold** (`gold.py`) : schéma en étoile (`fact_transactions` + 5 dimensions), `cube_fraude` en `GROUP BY CUBE`, `kpi_daily`, agrégats par catégorie, État et heure (preuve 13).
+- **Features sans fuite** (`features.py`) : fenêtres par carte limitées au passé ; une seule fonction pour l'entraînement et le scoring (preuve 14) ; équivalence entraînement / temps réel vérifiée : 0 différence (preuve 16).
+- **3 modèles** (`train.py`) : LR, RF, GBT avec découpage temporel, pondération des classes, seuil choisi sur la validation (preuve 15).
+- **MLflow** : serveur dans notre image Spark, base PostgreSQL `mlflow`, artefacts dans `s3://lakehouse/mlflow` ; registre `fraudstream-detecteur-fraude`, alias `production` = RF version 2.
+- **Scoring** (`score.py`) : batch sur fraudTest (14 558 alertes, preuve 17) et flux sur Silver (600 transactions → 23 alertes, preuve 18) → `gold.fraud_alerts` + topic `fraud.alerts`.
+- **Notebook** `ml_resultats.ipynb` exécuté (présentation uniquement ; l'entraînement reste dans le script orchestrable).
+- **Airflow** : DAG `fraudstream_daily` et `replay_kappa` écrits et chargés sans erreur ; exécution réelle en cours (voir plus bas).
+
+### Résultats clés (preuve 15)
+| Modèle | AUC-PR val. | AUC-PR test | Précision | Rappel | F1 |
+|---|---|---|---|---|---|
+| LR | 0,4172 | 0,3076 | 0,361 | 0,709 | 0,478 |
+| **RF (production)** | **0,9126** | 0,8736 | 0,808 | 0,804 | 0,806 |
+| GBT | 0,9085 | 0,8808 | 0,790 | 0,848 | 0,818 |
+
+### Commandes clés
+```bash
+docker compose --profile core --profile spark --profile mlops up -d
+docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/train.py --models lr,rf,gbt --promote if-better
+docker exec fraudstream-spark-1 spark-submit src/fraudspark/verify_features.py
+docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/score.py --mode batch --source fraudTest
+docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/score.py --mode stream --trigger once --starting-version 5
+```
+
+### Erreurs et solutions
+| Problème | Solution |
+|---|---|
+| Entraînement figé après la LR (`WORKER TIMEOUT` MLflow) | gunicorn `gthread` 8 threads (D34) ; envoi encore lent → B02 |
+| `log_model(name=...)` refusé par MLflow 3.1.1 | `artifact_path="model"` |
+| Topics CDC à 7 jours de rétention (purge avant la soutenance) | `retention.ms=-1` (D33) |
+| 0 alerte envoyée dans Kafka par le flux | anti-jointure matérialisée avant le MERGE |
+| `No module named 'pyspark'` dans Jupyter | PYTHONPATH complété dans le Dockerfile |
+| Statut `unhealthy` de spark/mlflow | healthcheck hérité désactivé / healthcheck `/health` (D35) |
+
+### Résumé de reprise
+- **État :** Gold + features calculées ; RF en production (v2, seuil 0,87) ; 14 581 alertes dans `gold.fraud_alerts` et `fraud.alerts`.
+- **Prochaine action :** terminer les preuves Airflow (`fraudstream_daily`, `replay_kappa`), puis phase 5 : Superset (base `analytics` via `publish_analytics.py`), Prometheus + Grafana (`monitoring/exporter.py`).
+
+### Quiz de révision (phase 4)
+1. Pourquoi la régression logistique a-t-elle une AUC-ROC de 0,986 mais une AUC-PR de 0,31 ?
+2. Pourquoi le RF est-il promu alors que le GBT a une meilleure AUC-PR sur le test ?
+3. Comment garantit-on que les features du scoring temps réel sont les mêmes qu'à l'entraînement ?
+4. Pourquoi un découpage temporel plutôt qu'aléatoire ?
+5. Que charge exactement le job de scoring, et que se passe-t-il quand un nouveau modèle est promu ?
+
+<details><summary>Réponses</summary>
+
+1. L'AUC-ROC intègre les 553 000 vrais négatifs : même 2 692 fausses alertes ne représentent que 0,5 % des normaux. L'AUC-PR regarde la précision sur la classe fraude : seules 36 % des alertes de la LR sont de vraies fraudes.
+2. La sélection se fait sur la validation (0,9126 contre 0,9085). Choisir d'après le test en ferait une seconde validation et biaiserait la mesure finale ; l'écart de 0,007 est dans le bruit.
+3. Une seule fonction `compute_features` ; le flux lui passe l'historique récent (24 h) et un résumé du passé ancien (somme, nombre, dernière date) ; `verify_features.py` compare les deux méthodes : 0 différence sur 300 transactions.
+4. Pour éviter d'apprendre sur le futur d'une carte et de tester sur son passé : un découpage aléatoire surestimerait les performances réelles.
+5. `models:/fraudstream-detecteur-fraude@production` et le tag `seuil` de la version ; après promotion, le prochain démarrage du scoring charge le nouveau modèle sans changement de code.
+</details>

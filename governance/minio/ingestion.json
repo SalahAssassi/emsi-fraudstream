@@ -1,0 +1,9 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "ListerBucket", "Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetBucketLocation"], "Resource": ["arn:aws:s3:::lakehouse"]},
+    {"Sid": "EcrireLakehouseSaufMlflowGouvernance", "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+     "Resource": ["arn:aws:s3:::lakehouse/bronze/*", "arn:aws:s3:::lakehouse/silver/*", "arn:aws:s3:::lakehouse/gold/*",
+                  "arn:aws:s3:::lakehouse/checkpoints/*", "arn:aws:s3:::lakehouse/metrics/*"]}
+  ]
+}

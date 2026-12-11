@@ -1,0 +1,440 @@
+{
+ "uid": "fraudstream-pipeline",
+ "title": "FraudStream — santé du pipeline",
+ "tags": [
+  "fraudstream"
+ ],
+ "timezone": "browser",
+ "schemaVersion": 39,
+ "refresh": "15s",
+ "time": {
+  "from": "now-1h",
+  "to": "now"
+ },
+ "panels": [
+  {
+   "id": 1,
+   "type": "stat",
+   "title": "Retard Spark (messages non traités)",
+   "description": "Offsets Kafka de fin − offsets du dernier checkpoint Bronze",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1000
+       },
+       {
+        "color": "red",
+        "value": 10000
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "area"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(fraudstream_spark_lag)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "type": "stat",
+   "title": "Latence Kafka → Silver (moy.)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 60
+       },
+       {
+        "color": "red",
+        "value": 300
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "area"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "fraudstream_silver_latency_seconds{stat=\"moyenne\"}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "stat",
+   "title": "Alertes de fraude publiées",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "area"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "fraudstream_score_alerts_total",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "stat",
+   "title": "Lignes en quarantaine",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 18,
+    "y": 0,
+    "w": 6,
+    "h": 4
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "colorMode": "value",
+    "graphMode": "area"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "fraudstream_silver_quarantine_total",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Retard Spark par requête et topic",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "fraudstream_spark_lag",
+     "legendFormat": "{{query}} / {{topic}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Débit d'entrée Kafka (messages/s)",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "rate(fraudstream_kafka_end_offset[2m])",
+     "legendFormat": "{{topic}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Latence de bout en bout",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "fraudstream_silver_latency_seconds",
+     "legendFormat": "Kafka → Silver ({{stat}})",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "fraudstream_score_latency_seconds",
+     "legendFormat": "Kafka → alerte",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Durée d'un micro-batch de scoring",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "fraudstream_score_batch_duration_seconds",
+     "legendFormat": "scoring",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "RAM par conteneur (% de la limite)",
+   "description": "Budget RAM : alerte visuelle au-delà de 85 %",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus-fraudstream"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 24,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent"
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "100 * fraudstream_container_memory_bytes / fraudstream_container_memory_limit_bytes",
+     "legendFormat": "{{container}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus-fraudstream"
+     }
+    }
+   ]
+  }
+ ]
+}

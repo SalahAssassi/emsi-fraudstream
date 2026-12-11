@@ -1,0 +1,70 @@
+# Preuve 25 — Test de bout en bout (scripts/test_bout_en_bout.sh 1000), 11/12/2026 17:24
+# Client de test 1000 (créé pour l'occasion, carte 4999********1234, plafond 3 000 $), effacé ensuite (preuve 26)
+
+=== 1. Services
+    OK    conteneur kafka
+    OK    conteneur postgres
+    OK    conteneur connect
+    OK    conteneur minio
+    OK    conteneur spark
+    OK    conteneur mlflow
+    OK    connecteur Debezium RUNNING
+    OK    MLflow
+
+=== 2. Envoi d'une rafale frauduleuse (client 1000)
+%4|1797009897.624|GETPID|rdkafka#producer-1| [thrd:main]: Failed to acquire idempotence PID from broker localhost:29092/1: Broker: Coordinator load in progress: retrying
+    envoyé : d2a7639cce634a3d98b97d6ad639b086  shopping_net     695.80 $  2026-12-11 02:24:57
+    envoyé : 7e5d6ce81d6c4b079053d97ac4fadaf2  shopping_net    1153.90 $  2026-12-11 02:24:58
+    envoyé : 756fc6d2c3e548ee9393ef15543c4f5d  shopping_net     845.02 $  2026-12-11 02:24:59
+    envoyé : 15e2f8c26acc4ecfb4e486e574eb596d  shopping_net     785.50 $  2026-12-11 02:24:59
+    envoyé : 13c15b0a258f4cf1b212c5866b412ce1  shopping_net    1124.86 $  2026-12-11 02:24:59
+    envoyé : f76ed068ed60400a80fbc953112d8642  shopping_net     766.39 $  2026-12-11 02:24:59
+    carte ****1234 (statut active, plafond 3000.00 $) : 6 transaction(s), scénario rafale
+    OK    6 transactions envoyées dans Kafka
+
+=== 3. Bronze puis Silver (micro-batchs ponctuels)
+    [bronze] transactions   1,854,381 lignes  (s3a://lakehouse/bronze/transactions)
+    [silver] batch 7: 6 lignes, 0 en quarantaine, GE OK
+    [silver] transactions            1,854,220 lignes
+
+=== 4. Scoring en flux (modèle en production)
+    [score] modèle fraudstream-detecteur-fraude v2 (rf), seuil 0.87
+    [score] micro-batch 1 (6 tx): 5 nouvelle(s) alerte(s) publiée(s) dans gold.fraud_alerts et fraud.alerts
+    [score] micro-batch 1 traité en 37.6 s
+
+=== 5. Vérifications (Delta + Kafka)
+    silver=6 alertes=5 pii_absentes=True
+    +----------------+------------+-------+------+----------+
+    |cc_masked       |category    |amt    |score |motifs    |
+    +----------------+------------+-------+------+----------+
+    |499912******1234|shopping_net|1153.9 |0.8709|[score_ml]|
+    |499912******1234|shopping_net|1124.86|0.894 |[score_ml]|
+    |499912******1234|shopping_net|845.02 |0.8966|[score_ml]|
+    |499912******1234|shopping_net|785.5  |0.9164|[score_ml]|
+    |499912******1234|shopping_net|766.39 |0.9164|[score_ml]|
+    +----------------+------------+-------+------+----------+
+    OK    les 6 transactions sont dans Silver
+    OK    aucune colonne nominative en Silver
+    OK    5 alerte(s) dans gold.fraud_alerts
+    OK    5 message(s) ajouté(s) au topic fraud.alerts (14581 -> 14586)
+
+=== 6. Porte qualité
+    [qualite] valides=1,854,220 quarantaine=91 taux_rejet=0.0049 % (max 1.0 %)
+    [qualite] 1 micro-batch(s) GE sur 24 h ; 3 pires expectations (pondérées) :
+    [qualite]   expect_column_values_to_be_in_set(is_fraud) : 0 / 6 = 0.0000 % (max 1.0 %)
+    [qualite]   expect_column_values_to_be_between(merch_long) : 0 / 6 = 0.0000 % (max 1.0 %)
+    [qualite]   expect_column_values_to_be_between(amt) : 0 / 6 = 0.0000 % (max 1.0 %)
+    [qualite] OK
+    OK    porte qualité franchie
+
+=== 7. Gouvernance : catalogue vérifié contre les schémas Delta
+    [catalogue] 23 tables, 234 colonnes, étiquettes : {'PII.financier': 12, 'PII.direct': 3, 'PII.localisation': 7, 'technique': 80, 'pseudonymise': 12, 'PII.indirect': 18}
+    [catalogue] OK -> /opt/fraudstream/governance/catalogue/catalogue.md
+    OK    catalogue conforme
+
+=== 8. Contrôle d'accès : analyste-bi ne peut pas lire Bronze
+    REFUSE AccessDenied
+    OK    accès Bronze refusé à analyste-bi
+
+=== Résultat : 0 échec(s) en 251 s
+code de sortie : 0

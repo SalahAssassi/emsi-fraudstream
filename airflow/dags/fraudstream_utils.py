@@ -5,6 +5,7 @@ Les jobs Spark sont exécutés DANS le conteneur `fraudstream-spark-1` (équival
 Avantage : même image, mêmes montages, mêmes commandes qu'à la main ; aucun conteneur créé.
 """
 import logging
+import time
 
 import docker
 import requests
@@ -25,11 +26,26 @@ def spark_submit(script, args=(), env=None, driver_memory="2g"):
     log.info("Commande : %s  (env : %s)", " ".join(cmd), env or {})
     exec_id = client.api.exec_create(container.id, cmd, environment=env or {},
                                      workdir="/opt/fraudstream")["Id"]
-    for chunk in client.api.exec_start(exec_id, stream=True):
-        for line in chunk.decode(errors="replace").splitlines():
-            if line.strip() and " WARN " not in line:
-                log.info(line)
-    code = client.api.exec_inspect(exec_id)["ExitCode"]
+    try:
+        for chunk in client.api.exec_start(exec_id, stream=True):
+            for line in chunk.decode(errors="replace").splitlines():
+                if line.strip() and " WARN " not in line:
+                    log.info(line)
+    except (requests.exceptions.ConnectionError, docker.errors.APIError) as e:
+        # le flux des logs peut être coupé (veille, redémarrage du proxy Docker) alors que le job
+        # continue dans le conteneur : on attend sa vraie fin au lieu de déclarer un faux échec
+        log.warning("Flux de logs interrompu (%s) : suivi de l'exécution par interrogation", e)
+    while True:
+        try:
+            info = docker.from_env().api.exec_inspect(exec_id)
+        except (requests.exceptions.ConnectionError, docker.errors.APIError) as e:
+            log.warning("API Docker indisponible (%s), nouvel essai dans 30 s", e)
+            time.sleep(30)
+            continue
+        if not info["Running"]:
+            break
+        time.sleep(15)
+    code = info["ExitCode"]
     if code != 0:
         raise AirflowException(f"{script} a échoué (code {code})")
 

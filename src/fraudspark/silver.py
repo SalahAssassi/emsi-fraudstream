@@ -150,6 +150,8 @@ def make_tx_batch_handler(spark):
 def start_transactions(spark, trigger):
     bronze = (spark.readStream.format("delta")
               .option("maxFilesPerTrigger", 8)
+              # effacement RGPD (DELETE dans Bronze) : commit ignoré au lieu d'arrêter le flux (D42)
+              .option("skipChangeCommits", "true")
               .load(path("bronze", "transactions")))
     parsed = (parse_transactions(bronze)
               # Watermark de 10 min sur l'heure d'ARRIVÉE dans Kafka (voir DECISIONS) :
@@ -255,7 +257,8 @@ def handle_merchants(spark):
 
 
 def start_foreach(spark, bronze_table, name, handler, trigger):
-    return (spark.readStream.format("delta").load(path("bronze", bronze_table))
+    return (spark.readStream.format("delta").option("skipChangeCommits", "true")   # D42
+            .load(path("bronze", bronze_table))
             .writeStream.queryName(name).foreachBatch(handler)
             .option("checkpointLocation", checkpoint(name))
             .trigger(**trigger_kwargs(trigger)).start())

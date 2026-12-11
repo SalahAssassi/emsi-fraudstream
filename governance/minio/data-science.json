@@ -1,0 +1,12 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "ListerSilverGoldMlflow", "Effect": "Allow", "Action": ["s3:ListBucket"],
+     "Resource": ["arn:aws:s3:::lakehouse"],
+     "Condition": {"StringLike": {"s3:prefix": ["silver/*", "silver", "gold/*", "gold", "mlflow/*", "mlflow"]}}},
+    {"Sid": "LireSilverGold", "Effect": "Allow", "Action": ["s3:GetObject"],
+     "Resource": ["arn:aws:s3:::lakehouse/silver/*", "arn:aws:s3:::lakehouse/gold/*"]},
+    {"Sid": "ArtefactsMlflow", "Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+     "Resource": ["arn:aws:s3:::lakehouse/mlflow/*"]}
+  ]
+}

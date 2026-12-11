@@ -1,0 +1,87 @@
+# Preuve 21 — Rejeu Kappa complet dans Airflow (DAG replay_kappa), 11/12/2026 17:20
+# Paramètres : suffix=_v2, amt_max=5000 (nouvelle règle : montant > 5 000 $ -> quarantaine)
+
+arret_flux                     success  17:10:15 -> 17:10:16  (  0.0 min)
+nouveau_checkpoint             success  17:10:16 -> 17:10:24  (  0.1 min)
+rejeu_bronze_depuis_earliest   success  17:10:25 -> 17:11:37  (  1.2 min)
+rejeu_silver_nouvelle_regle    success  17:11:38 -> 17:18:28  (  6.8 min)
+rejeu_gold                     success  17:18:29 -> 17:19:53  (  1.4 min)
+comparaison_v1_v2              success  17:19:54 -> 17:20:34  (  0.7 min)
+
+[kappa] version _v2 remise à zéro : le prochain Bronze relira Kafka depuis earliest
+[bronze] transactions   1,854,375 lignes  (s3a://lakehouse/bronze/transactions_v2)
+[bronze] cdc                2,058 lignes  (s3a://lakehouse/bronze/cdc_v2)
+[bronze] merchants            693 lignes  (s3a://lakehouse/bronze/merchants_v2)
+see the appropriate new directories, set the environment variable
+[silver] merchants batch 0 appliqué
+[silver] cdc batch 0 appliqué
+[silver] batch 0: 535,808 lignes, 60 en quarantaine, GE ÉCHECS
+[silver] batch 1: 528,374 lignes, 53 en quarantaine, GE ÉCHECS
+[silver] batch 2: 535,807 lignes, 53 en quarantaine, GE ÉCHECS
+[silver] batch 3: 254,316 lignes, 120 en quarantaine, GE ÉCHECS
+[silver] transactions            1,854,019 lignes
+[silver] transactions_rejected         286 lignes
+[silver] quality_results                52 lignes
+[silver] cartes                        999 lignes
+[silver] clients                       999 lignes
+[silver] merchants                     693 lignes
+table                                         v1           _v2     écart
+bronze.transactions                      1854375       1854375         0
+bronze.cdc                                  2058          2058         0
+bronze.merchants                             693           693         0
+silver.transactions                      1854214       1854019      -195
+silver.transactions_rejected                  91           286       195
+silver.cartes                                999           999         0
+silver.clients                               999           999         0
+silver.merchants                             693           693         0
+silver.quality_results                        78            52       -26
+gold.fact_transactions                   1854214       1854019      -195
+gold.cube_fraude                             481           481         0
+gold.kpi_daily                               732           732         0
+[kappa] gold.fact_transactions v1  : 1,854,214 transactions, 9,675 fraudes, montant total 129,926,458.05
+[kappa] gold.fact_transactions _v2 : 1,854,019 transactions, 9,675 fraudes, montant total 128,219,841.14
+[kappa] motifs de quarantaine v1 :
++------------------------+-----+
+|motif                   |count|
++------------------------+-----+
+|montant_hors_bornes     |21   |
+|genre_invalide          |11   |
+|label_invalide          |11   |
+|trans_num_invalide      |11   |
+|montant_absent          |11   |
+|date_invalide           |11   |
+|categorie_inconnue      |11   |
+|cc_num_invalide         |11   |
+|trans_num_absent        |11   |
+|latitude_invalide       |11   |
+|longitude_invalide      |1    |
+|long_commercant_invalide|1    |
+|lat_commercant_invalide |1    |
++------------------------+-----+
+[kappa] motifs de quarantaine _v2 :
++------------------------+-----+
+|motif                   |count|
++------------------------+-----+
+|montant_hors_bornes     |216  |
+|genre_invalide          |11   |
+|label_invalide          |11   |
+|trans_num_invalide      |11   |
+|montant_absent          |11   |
+|date_invalide           |11   |
+|categorie_inconnue      |11   |
+|cc_num_invalide         |11   |
+|trans_num_absent        |11   |
+|latitude_invalide       |11   |
+|longitude_invalide      |1    |
+|long_commercant_invalide|1    |
+|lat_commercant_invalide |1    |
++------------------------+-----+
+
+# Lecture :
+# - Bronze v2 = v1 à l'identique (1 854 375 / 2 058 / 693) : le journal Kafka relu depuis earliest contient tout l'historique.
+# - Nouvelle règle (montant > 5 000 $) : 195 transactions de plus en quarantaine (montant_hors_bornes 21 -> 216) ;
+#   Silver et fact_transactions v2 = v1 - 195 ; référentiels CDC reconstruits à l'identique (999 / 999 / 693).
+# - Nombre de fraudes IDENTIQUE (9 675) : aucune des 195 transactions > 5 000 $ n'est une fraude -> la règle
+#   ne ferait perdre aucune fraude au modèle ; montant total -1 706 616,91 $.
+# - 'GE ÉCHECS' sur les batchs v2 : attendu, l'expectation amt <= 5000 signale les lignes mises en quarantaine.
+# - Durée totale : 10,3 min (rejeu Bronze 1,2 min ; Silver 6,8 min) ; la v1 est restée disponible pendant tout le rejeu.

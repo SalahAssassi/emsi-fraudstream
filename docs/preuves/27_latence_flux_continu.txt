@@ -1,0 +1,25 @@
+# Preuve 27 — Latence de bout en bout en mode CONTINU (11/12/2026 ~17:45-17:51)
+# 3 requêtes Structured Streaming simultanées dans le conteneur Spark (limite 4 Go) :
+#   bronze.py --trigger continuous (micro-batch / 15 s), silver.py --trigger continuous (/ 15 s), score.py --mode stream (/ 30 s)
+#   --driver-memory 1g chacune (spark.ui.enabled=false)
+# RAM du conteneur Spark avec les 3 flux : 3,212 GiB / 4 GiB (docker stats)
+
+## Essai 1 : rafale frauduleuse, client 43 (6 achats en ligne nocturnes, demo_fraude.py --scenario rafale)
+PREMIÈRE ALERTE dans fraud.alerts après 150 s (offsets 14586 -> 14587)
+[silver] batch 10: 6 lignes, 0 en quarantaine, GE OK                      -> métrique : latence Kafka -> Silver 63 s
+[score] micro-batch 3 (6 tx): 1 nouvelle(s) alerte(s) publiée(s)          -> durée du micro-batch 76,3 s ; latence Kafka -> alerte 149 s
+(1 alerte sur 6 : client 43 au plafond de 10 000 $ et à l'historique d'achats élevé ; seuil 0,87)
+
+## Essai 2 : dépassement de plafond, client 1 (scoring relancé avec --driver-memory 1500m)
+PREMIÈRE ALERTE après 114 s (14587 -> 14588)
+[silver] batch 12: 1 lignes, 0 en quarantaine, GE OK                      -> latence Kafka -> Silver 54 s
+[score] micro-batch 4 (1 tx): 1 nouvelle(s) alerte(s) publiée(s)          -> durée 55,3 s ; latence Kafka -> alerte 114 s
+RAM du conteneur Spark : 3,968 GiB / 4 GiB -> trop proche de la limite, configuration NON retenue pour la démo
+
+# Lecture :
+# - Latence de bout en bout mesurée : 2 à 2,5 min sur ce poste (Kafka -> Silver ~1 min ; scoring ~1 min).
+# - Le coût du scoring vient du calcul des features sans fuite : chaque micro-batch relit l'historique Silver
+#   des cartes concernées (moyenne passée, fenêtres 1 h / 24 h).
+# - Amélioration identifiée (non réalisée) : table « profil carte » (somme, nombre, dernière date, fenêtre 24 h)
+#   maintenue en état par le flux (state store RocksDB / transformWithState) -> scoring sans relire l'historique ;
+#   triggers plus courts ; cluster Spark au lieu de 3 JVM dans 4 Go.

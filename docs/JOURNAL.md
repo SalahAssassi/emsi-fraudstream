@@ -208,3 +208,56 @@ docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/s
 4. Pour éviter d'apprendre sur le futur d'une carte et de tester sur son passé : un découpage aléatoire surestimerait les performances réelles.
 5. `models:/fraudstream-detecteur-fraude@production` et le tag `seuil` de la version ; après promotion, le prochain démarrage du scoring charge le nouveau modèle sans changement de code.
 </details>
+
+### Suite de la phase 4 (11/12) — exécutions Airflow réelles
+- `fraudstream_daily` : run complet **10/10 tâches réussies en 24 min** (preuve 19), après deux échecs utiles : porte qualité (preuve 19a, D36) et flux de logs Docker coupé par la mise en veille (suivi rendu robuste).
+- `replay_kappa` : rejeu de tout le journal Kafka vers `_v2` en 10,3 min ; Bronze et référentiels identiques, +195 transactions en quarantaine avec la règle « > 5 000 $ », **aucune fraude perdue** (preuve 21).
+
+## Phase 5 (prévue le 10/12, réalisée le 11/12) : Superset, Prometheus, Grafana — **Testé**
+
+### Ce qui a été fait
+- Base de restitution `analytics` (`publish_analytics.py`) et Superset 4.1 (image + pilote psycopg2, D41) ; tableau de bord de 9 graphiques créé par l'API, chacun rejoué : HTTP 200 (preuve 23).
+- Exportateur Prometheus maison (D40) : retard Spark (offsets Kafka vs checkpoint), latences par micro-batch, alertes, RAM par conteneur ; Prometheus + Grafana provisionnés (preuve 24).
+- Latence mesurée en flux continu : 2 à 2,5 min (preuve 27).
+
+### Erreurs et solutions
+| Problème | Solution |
+|---|---|
+| Superset s'arrête : `No module named 'psycopg2'` | image dérivée `fraudstream-superset:1.0` (D41) |
+| Exportateur : `Permission denied` sur le socket Docker | `entrypoint` direct (le démarrage Jupyter repassait en `jovyan`) |
+| Scoring + 1,5 Go → conteneur Spark à 3,97/4 Go | rester à 1 Go par flux pour la démo |
+
+## Phase 6 (prévue le 11/12) : gouvernance et RGPD — **Testé**
+
+### Ce qui a été fait
+- Catalogue « as code » vérifié contre Delta : 23 tables, 234 colonnes, test négatif détecté (preuve 22, D38).
+- Rôles MinIO (analyste-bi, data-scientist, svc-ingestion) et PostgreSQL (`superset_lecture`) : refus réellement testés (preuve 20).
+- Registre RGPD (`governance/rgpd/registre.md`) et effacement d'un client de test sur toutes les couches + VACUUM, en deux passes (preuve 26, D42).
+- Test de bout en bout automatisé `scripts/test_bout_en_bout.sh` : 8 étapes, **0 échec** en 251 s (preuve 25).
+- Rapport, plan des slides, scénario de démo et fiche de contribution rédigés (`docs/rapport`, `docs/slides`, `docs/demo`, `docs/contribution`).
+
+### Erreurs et solutions
+| Problème | Solution |
+|---|---|
+| Un DELETE dans Bronze/Silver arrêterait les flux Delta en aval | `skipChangeCommits` (D42) |
+| Les événements CDC de suppression réintroduisent l'image « avant » du client en Bronze | effacement en deux passes, documenté dans le registre |
+
+### Résumé de reprise
+- **État :** toutes les briques testées ; preuves 01 à 27 ; plateforme lançable par profils (`core`, `spark`, `mlops`, `viz`).
+- **Prochaine action (12/12) :** captures d'écran pour les slides (liste dans `docs/slides/plan_slides.md`), slides, répétition de la démo avec chronomètre, enregistrement vidéo de secours, fiche de contribution complétée par l'équipe, `.env` avec de vrais secrets.
+
+### Quiz de révision (phases 5-6)
+1. Pourquoi le « consumer lag » classique ne voit-il pas le retard d'un job Spark Structured Streaming ?
+2. Pourquoi Superset lit-il PostgreSQL et non directement les tables Delta ?
+3. Pourquoi l'effacement RGPD demande-t-il deux passes dans notre architecture ?
+4. Que garantit `VACUUM` après un `DELETE` Delta, et que perd-on ?
+5. Comment prouvez-vous qu'aucune donnée nominative n'atteint Silver ou Gold ?
+
+<details><summary>Réponses</summary>
+
+1. Spark garde ses offsets dans son checkpoint (pour l'exactly-once) et ne les valide pas dans un groupe de consommateurs Kafka : il faut comparer l'offset de fin du topic à celui du dernier fichier `offsets/` du checkpoint.
+2. Pas de connecteur Delta natif ; un Spark Thrift Server ou Trino coûterait plusieurs Go de RAM en permanence pour afficher quelques milliers de lignes agrégées.
+3. La suppression dans PostgreSQL produit des événements CDC « d » dont l'image « avant » (REPLICA IDENTITY FULL) contient le nom et l'adresse ; Bronze les ingère après la première passe, la seconde les efface.
+4. Les anciens fichiers de données sont supprimés physiquement : les lignes effacées ne sont plus lisibles par time travel ; on perd la possibilité de revenir aux versions antérieures.
+5. `build_catalogue.py` échoue si une colonne étiquetée `PII.direct` existe hors Bronze (test négatif fait), `inspect_silver.py` et le test de bout en bout vérifient l'absence des colonnes nominatives.
+</details>

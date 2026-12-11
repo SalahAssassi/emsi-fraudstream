@@ -1,0 +1,8 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "ListerGoldSeulement", "Effect": "Allow", "Action": ["s3:ListBucket"],
+     "Resource": ["arn:aws:s3:::lakehouse"], "Condition": {"StringLike": {"s3:prefix": ["gold/*", "gold"]}}},
+    {"Sid": "LireGold", "Effect": "Allow", "Action": ["s3:GetObject"], "Resource": ["arn:aws:s3:::lakehouse/gold/*"]}
+  ]
+}

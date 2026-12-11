@@ -1,0 +1,39 @@
+# Preuve 19 — Exécution complète du DAG fraudstream_daily dans Airflow (11/12/2026 17:09)
+# Run : scheduled__2026-12-07T02:00:00+00:00 (LocalExecutor) — DAG remis en pause après l'exécution
+
+dag_id             run_id                                state    execution_date             start_date                        end_date
+fraudstream_daily  scheduled__2026-12-10T02:00:00+00:00  running  2026-12-10T02:00:00+00:00  2026-12-11T17:09:02.467744+00:00
+fraudstream_daily  scheduled__2026-12-07T02:00:00+00:00  success  2026-12-07T02:00:00+00:00  2026-12-11T16:44:42.662381+00:00  2026-12-11T17:09:01.390688+00:00
+fraudstream_daily  scheduled__2026-12-06T02:00:00+00:00  failed   2026-12-06T02:00:00+00:00  2026-12-07T15:32:23.152174+00:00  2026-12-07T15:53:42.549419+00:00
+
+## État et durée des tâches
+controle_flux            success  essai 1  16:44:43 -> 16:44:44  (  0.0 min)
+bronze                   success  essai 1  16:44:45 -> 16:45:15  (  0.5 min)
+silver_qualite_ge        success  essai 1  16:45:16 -> 16:45:49  (  0.5 min)
+porte_qualite            success  essai 1  16:45:50 -> 16:46:10  (  0.3 min)
+gold                     success  essai 1  16:46:10 -> 16:48:03  (  1.9 min)
+features                 success  essai 1  16:48:05 -> 16:49:24  (  1.3 min)
+entrainement             success  essai 1  16:49:26 -> 17:06:58  ( 17.5 min)
+promotion_si_meilleur    success  essai 1  17:06:59 -> 17:07:05  (  0.1 min)
+scoring_nouvelles_tx     success  essai 1  17:07:05 -> 17:07:36  (  0.5 min)
+gold_kpi_alertes         success  essai 1  17:07:37 -> 17:09:00  (  1.4 min)
+
+## Extraits des journaux de tâches
+porte_qualite | [qualite] valides=1,854,214 quarantaine=91 taux_rejet=0.0049 % (max 1.0 %)
+porte_qualite | [qualite] aucun micro-batch validé dans les 24 dernières heures
+porte_qualite | [qualite] OK
+entrainement | [train] découpage : {"cutoff": "2020-03-06 06:26:20", "train_fit": 1037288, "train_fit_fraudes": 5968, "validation": 259387, "validation_fraudes": 1538, "test": 555719, "test_fraudes": 2145, "poids_fraude": 86.904, "poids_normal": 0.5
+entrainement | [train] lr: AUC-PR test=0.3076 ROC=0.9863 seuil=0.96 P=0.361 R=0.709 F1=0.478 (13 s)
+entrainement | [train] rf: AUC-PR test=0.8736 ROC=0.9962 seuil=0.87 P=0.808 R=0.804 F1=0.806 (43 s)
+entrainement | [train] gbt: AUC-PR test=0.8808 ROC=0.9974 seuil=0.96 P=0.790 R=0.848 F1=0.818 (59 s)
+entrainement | [train] décision : {"meilleur_modele": "rf", "run_id": "b1f8323b799241568b8a3b86b327484d", "val_auc_pr": 0.9125547846127829, "test_auc_pr": 0.8735575001221719, "version_production_actuelle": "2", "auc_pr_production_actuelle": 0.873557
+promotion_si_meilleur | [promotion] session 20261211-164954 : gbt (val 0.9085 / test 0.8808), rf (val 0.9126 / test 0.8736), lr (val 0.4172 / test 0.3076)
+promotion_si_meilleur | [promotion] décision : {"meilleur_modele": "rf", "run_id": "b1f8323b799241568b8a3b86b327484d", "val_auc_pr": 0.9125547846127829, "test_auc_pr": 0.8735575001221719, "version_production_actuelle": "2", "auc_pr_production_actuel
+scoring_nouvelles_tx | [score] modèle fraudstream-detecteur-fraude v2 (rf), seuil 0.87
+scoring_nouvelles_tx | [score] gold.fraud_alerts : 14,581 alertes au total
+
+# NB : le run scheduled__2026-12-10 (rattrapage automatique, catchup=False) a démarré juste avant la mise en
+# pause ; il a été supprimé après bronze/silver (sans effet : traitements idempotents) pour libérer Spark.
+# Le run du 06/12 (failed) : porte qualité v1 (preuve 19a) puis coupure du flux de logs Docker pendant
+# l'entraînement (mise en veille) — corrigé : suivi par interrogation d'exec_inspect (fraudstream_utils.py).
+# Décision de promotion : le RF réentraîné égale la production (0,8736) -> pas de nouvelle version ("promu": false dans le journal de la tâche).

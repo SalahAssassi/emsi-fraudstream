@@ -1,0 +1,103 @@
+# Preuve 26 — Droit à l'effacement (RGPD art. 17) sur le client de test 1000 (11/12/2026 17:30)
+# Le client a traversé toute la chaîne (preuve 25) : Kafka, Bronze, Silver, Gold (features, alertes).
+
+## 1) Simulation (aucune modification)
+[effacement] SIMULATION — client 1000 : 1 carte(s) dans la source
+[effacement]   bronze.transactions                   6 ligne(s) à effacer
+[effacement]   bronze.cdc                            2 ligne(s) à effacer
+[effacement]   silver.transactions                   6 ligne(s) à effacer
+[effacement]   silver.cartes                         1 ligne(s) à effacer
+[effacement]   silver.clients                        1 ligne(s) à effacer
+[effacement]   gold.dim_card                       0 ligne(s) à effacer
+[effacement]   gold.dim_client                     0 ligne(s) à effacer
+[effacement]   gold.fact_transactions              0 ligne(s) à effacer
+[effacement]   gold.features_transactions          0 ligne(s) à effacer
+[effacement]   gold.fraud_alerts                   5 ligne(s) à effacer
+[effacement]   silver.transactions_rejected          0 ligne(s) à effacer
+
+## 1 bis) Simulation après recalcul de Gold et des features (le client est présent dans toutes les couches)
+[effacement] SIMULATION — client 1000 : 1 carte(s) dans la source
+[effacement]   bronze.transactions                   6 ligne(s) à effacer
+[effacement]   bronze.cdc                            2 ligne(s) à effacer
+[effacement]   silver.transactions                   6 ligne(s) à effacer
+[effacement]   silver.cartes                         1 ligne(s) à effacer
+[effacement]   silver.clients                        1 ligne(s) à effacer
+[effacement]   gold.dim_card                       1 ligne(s) à effacer
+[effacement]   gold.dim_client                     1 ligne(s) à effacer
+[effacement]   gold.fact_transactions              6 ligne(s) à effacer
+[effacement]   gold.features_transactions          6 ligne(s) à effacer
+[effacement]   gold.fraud_alerts                   5 ligne(s) à effacer
+[effacement]   silver.transactions_rejected          0 ligne(s) à effacer
+
+## 2) Effacement réel : erase_client.py --client-id 1000 --execute --vacuum
+[effacement] EFFACEMENT — client 1000 : 1 carte(s) dans la source
+[effacement]   bronze.transactions                   6 ligne(s) effacée(s)
+[effacement]   bronze.cdc                            2 ligne(s) effacée(s)
+[effacement]   silver.transactions                   6 ligne(s) effacée(s)
+[effacement]   silver.cartes                         1 ligne(s) effacée(s)
+[effacement]   silver.clients                        1 ligne(s) effacée(s)
+[effacement]   gold.dim_card                       1 ligne(s) effacée(s)
+[effacement]   gold.dim_client                     1 ligne(s) effacée(s)
+[effacement]   gold.fact_transactions              6 ligne(s) effacée(s)
+[effacement]   gold.features_transactions          6 ligne(s) effacée(s)
+[effacement]   gold.fraud_alerts                   5 ligne(s) effacée(s)
+[effacement]   silver.transactions_rejected          0 ligne(s) effacée(s)
+[effacement]   postgres : 1 carte(s), 1 client supprimé(s) (propagé par CDC)
+[effacement] journal d'audit écrit (sans donnée personnelle) : {"empreinte_client": "8a92a1d434552aee6380be64812a181ee3b8dc93108445399cb491148a481fe2", "date": "2026-12-11T17:38:05Z", "vacuum": true, "lignes_effacees": {"bronze.transactions": 6, "bronze.cdc": 2, "silver.transactions": 6, "silver.cartes": 1, "silver.clients": 1, "gold.dim_card": 1, "gold.dim_client": 1, "gold.fact_transactions": 6, "gold.features_transactions": 6, "gold.fraud_alerts": 5, "silver.transactions_rejected": 0, "postgres.cartes": 1, "postgres.clients": 1}, "non_efface": "journal Kafka 'transactions' (limite documen
+real	3m27.579s
+
+## 3) Les flux continuent après l'effacement (skipChangeCommits, D42) et reçoivent la suppression CDC
+[bronze] transactions   1,854,375 lignes  (s3a://lakehouse/bronze/transactions)
+[bronze] cdc                2,062 lignes  (s3a://lakehouse/bronze/cdc)
+[silver] cdc batch 2 appliqué
+[silver] transactions            1,854,214 lignes
+[silver] cartes                        999 lignes
+[silver] clients                       999 lignes
+[score] modèle fraudstream-detecteur-fraude v2 (rf), seuil 0.87
+[score] gold.fraud_alerts : 14,581 alertes au total
+
+## 4) Seconde passe : les événements de suppression Debezium (image « before » complète) arrivés en Bronze
+[effacement] client 1000 absent de la source : rien à faire
+[effacement] EFFACEMENT — client 1000 : 0 carte(s) dans la source
+[effacement]   bronze.transactions                   0 ligne(s) effacée(s)
+[effacement]   bronze.cdc                            2 ligne(s) effacée(s)
+[effacement]   silver.transactions                   0 ligne(s) effacée(s)
+[effacement]   silver.cartes                         0 ligne(s) effacée(s)
+[effacement]   silver.clients                        0 ligne(s) effacée(s)
+[effacement]   gold.dim_card                       0 ligne(s) effacée(s)
+[effacement]   gold.dim_client                     0 ligne(s) effacée(s)
+[effacement]   gold.fact_transactions              0 ligne(s) effacée(s)
+[effacement]   gold.features_transactions          0 ligne(s) effacée(s)
+[effacement]   gold.fraud_alerts                   0 ligne(s) effacée(s)
+[effacement]   silver.transactions_rejected          0 ligne(s) effacée(s)
+[effacement]   postgres : 0 carte(s), 0 client supprimé(s) (propagé par CDC)
+
+## 5) Vérification finale
+[effacement] SIMULATION — client 1000 : 0 carte(s) dans la source
+[effacement]   bronze.transactions                   0 ligne(s) à effacer
+[effacement]   bronze.cdc                            0 ligne(s) à effacer
+[effacement]   silver.transactions                   0 ligne(s) à effacer
+[effacement]   silver.cartes                         0 ligne(s) à effacer
+[effacement]   silver.clients                        0 ligne(s) à effacer
+[effacement]   gold.dim_card                       0 ligne(s) à effacer
+[effacement]   gold.dim_client                     0 ligne(s) à effacer
+[effacement]   gold.fact_transactions              0 ligne(s) à effacer
+[effacement]   gold.features_transactions          0 ligne(s) à effacer
+[effacement]   gold.fraud_alerts                   0 ligne(s) à effacer
+[effacement]   silver.transactions_rejected          0 ligne(s) à effacer
+historique silver.transactions : [(7, 'DELETE'), (6, 'MERGE'), (5, 'MERGE'), (4, 'MERGE')]
+time travel version 6 (avant DELETE) : IMPOSSIBLE après VACUUM -> Py4JJavaError: An error occurred while calling o59.count.
+journal d'audit : 2 entrée(s) ; contient 'Effacement' ou le PAN ? False
+PostgreSQL cartes du client : 0
+
+# Lecture :
+# - 35 lignes Delta + 1 carte + 1 client PostgreSQL effacés ; VACUUM : l'ancienne version (time travel) n'est plus lisible.
+# - Deux passes nécessaires : la suppression PostgreSQL produit des événements CDC "d" dont l'image "before" (REPLICA
+#   IDENTITY FULL) contient encore le nom et l'adresse ; une fois ingérés par Bronze, la 2e passe les efface (2 lignes).
+#   Procédure retenue : erase_client --execute --vacuum, passage de bronze/silver, puis 2e passe (registre RGPD, § 5).
+# - Les flux Silver et scoring ont continué sans erreur après les DELETE (option skipChangeCommits, D42) ; Silver est
+#   revenu exactement à l'état d'avant le test (1 854 214 transactions, 999 cartes, 999 clients).
+# - Journal d'audit : empreinte salée du client_id + volumes, aucune donnée personnelle (vérifié : ni nom, ni PAN, ni ville).
+# - NON effacé : les messages bruts du topic Kafka `transactions` (limite documentée ; solution : crypto-shredding).
+# - Message affiché en 2e passe « absent de la source : rien à faire » corrigé ensuite en « absent de PostgreSQL :
+#   recherche des restes dans le lakehouse » (le script continuait bien la recherche, comme le montrent les lignes suivantes).

@@ -1,0 +1,28 @@
+# Preuve 23 — Restitution Superset (11/12/2026 17:22)
+# 1) spark-submit src/fraudspark/publish_analytics.py (Gold Delta -> PostgreSQL analytics)
+[analytics] kpi_daily             732 lignes publiées
+[analytics] agg_categorie          14 lignes publiées
+[analytics] agg_etat               51 lignes publiées
+[analytics] agg_heatmap           168 lignes publiées
+[analytics] cube_fraude           481 lignes publiées
+[analytics] ml_metrics              7 lignes publiées
+[analytics] fraud_alerts       14,581 lignes publiées
+[analytics] quality_results        78 lignes publiées
+
+# 2) docker exec fraudstream-superset-1 python /app/setup_dashboards.py (création par API + rejeu de chaque graphique)
+[superset] base 'FraudStream analytics' id=1 (rôle superset_lecture)
+[superset] datasets : {'kpi_daily': 1, 'agg_categorie': 2, 'agg_etat': 3, 'agg_heatmap': 4, 'cube_fraude': 5, 'fraud_alerts': 6, 'ml_metrics': 7, 'quality_results': 8}
+[superset] tableau de bord id=1 : http://localhost:8088/superset/dashboard/fraudstream-fraude/
+[superset]   Alertes de fraude (total)                  HTTP 200 : 1 ligne(s) ; ex. [{"Alertes": 14581}]
+[superset]   Taux de fraude global                      HTTP 200 : 1 ligne(s) ; ex. [{"Taux de fraude (%)": 0.5217844326490901}]
+[superset]   Fraudes par semaine                        HTTP 200 : 107 ligne(s) ; ex. [{"date": 1546214400000.0, "Fraudes": 47}]
+[superset]   Taux de fraude par catégorie               HTTP 200 : 14 ligne(s) ; ex. [{"categorie": "shopping_net", "Taux (%)": 1.594}]
+[superset]   Heatmap jour × heure (taux de fraude)      HTTP 200 : 168 ligne(s) ; ex. [{"heure": 0, "nom_jour": "Sunday", "Taux (%)": 1.172}]
+[superset]   Top 10 États (nombre de fraudes)           HTTP 200 : 10 ligne(s) ; ex. [{"etat": "NY", "Fraudes": 731}]
+[superset]   Alertes par motif                          HTTP 200 : 7 ligne(s) ; ex. [{"motifs": "score_ml", "Alertes": 2018}]
+[superset]   Dernières alertes                          HTTP 200 : 200 ligne(s) ; ex. [{"alerte_creee_le": 1796657352135.988, "trans_ts": 1796657091000.0, "cc_masked": "411655******1686", "category": "health_fitness", "amt": 47.0
+[superset]   Comparaison des modèles ML                 HTTP 200 : 7 ligne(s) ; ex. [{"modele": "rf", "val_auc_pr": 0.9125547846127829, "test_auc_pr": 0.8735575001221719, "test_auc_roc": 0.9961727232749714, "seuil": 0.87, "test_p
+
+# 3) Contrôle : graphiques rattachés au tableau de bord
+9 graphiques : Alertes de fraude (total), Taux de fraude global, Fraudes par semaine, Taux de fraude par catégorie, Heatmap jour × heure (taux de fraude), Top 10 États (nombre de fraudes), Alertes par motif, Dernières alertes, Comparaison des modèles ML
+connexion Superset : superset_lecture @ postgres:5432/analytics | allow_dml = False

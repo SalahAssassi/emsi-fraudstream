@@ -130,7 +130,7 @@ def main():
                  .filter(F.col("source_file") == args.source))
         publish(spark, build_alerts(spark, feats, model, seuil, version, "batch"), f"batch {args.source}")
     else:
-        reader = spark.readStream.format("delta")
+        reader = spark.readStream.format("delta").option("skipChangeCommits", "true")  # effacement RGPD (D42)
         if args.starting_version:
             reader = reader.option("startingVersion", args.starting_version)
         q = (reader.load(path("silver", "transactions")).writeStream.queryName("score_stream")

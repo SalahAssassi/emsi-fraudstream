@@ -258,7 +258,8 @@ services:
     mem_limit: 1536m
 
   superset:
-    image: apache/superset:4.1.2
+    image: fraudstream-superset:1.0
+    build: ./infra/superset          # + pilote psycopg2 (D41)
     profiles: ["viz"]
     hostname: superset
     ports:
@@ -294,7 +295,7 @@ services:
     volumes:
       - ./monitoring/exporter.py:/opt/monitoring/exporter.py:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
-    command: ["python", "/opt/monitoring/exporter.py"]
+    entrypoint: ["python", "/opt/monitoring/exporter.py"]   # sans le démarrage Jupyter (qui repasse en jovyan)
     healthcheck:
       disable: true
     mem_limit: 256m

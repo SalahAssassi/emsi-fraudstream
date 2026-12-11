@@ -31,7 +31,20 @@ Nous avons choisi Kappa parce que la détection de fraude est un besoin **temps 
 - Bascule : une fois la v2 validée, on pointerait les consommateurs (Superset, scoring) vers `_v2` ; la v1 reste disponible pour revenir en arrière.
 
 ## 4. Ce que nous avons testé
-_(complété après exécution du DAG : voir `docs/preuves/`)_
+**Rejeu réel par le DAG `replay_kappa`** (preuve 21, 11/12, paramètres `_v2` et montant maximal 5 000 $), 10,3 min au total, la v1 restant en service :
+| Table | v1 | v2 | Écart |
+|---|---|---|---|
+| bronze.transactions | 1 854 375 | 1 854 375 | 0 |
+| bronze.cdc / merchants | 2 058 / 693 | 2 058 / 693 | 0 |
+| silver.transactions | 1 854 214 | 1 854 019 | −195 |
+| silver.transactions_rejected | 91 | 286 | +195 |
+| silver.cartes / clients | 999 / 999 | 999 / 999 | 0 |
+| gold.fact_transactions | 1 854 214 | 1 854 019 | −195 |
+
+Enseignements :
+- le journal Kafka relu depuis le début redonne **exactement** le même Bronze et les mêmes référentiels CDC : la reconstruction est fiable ;
+- la nouvelle règle isole 195 transactions de plus de 5 000 $ (`montant_hors_bornes` : 21 → 216) ;
+- le nombre de fraudes est **identique** (9 675) : aucune transaction de plus de 5 000 $ n'est une fraude, la règle ne ferait donc perdre aucun exemple de fraude au modèle. C'est exactement le type d'analyse d'impact que permet la comparaison v1/v2 **avant** de basculer.
 
 ## 5. Explication orale (30-60 s)
 « Nous avons choisi une architecture Kappa : un seul pipeline de streaming, et Kafka comme source de vérité. Le jour où la règle métier change — par exemple, on décide qu'un montant de plus de 5 000 dollars doit être mis en quarantaine — on ne réécrit pas un traitement batch séparé : on relance le même code avec un nouveau checkpoint, il relit tout le journal depuis le premier message et écrit des tables v2. On compare ensuite v1 et v2 avant de basculer. C'est ce que fait notre DAG replay_kappa, et nous l'avons exécuté pour de vrai. »

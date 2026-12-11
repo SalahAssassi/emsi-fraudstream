@@ -1,0 +1,16 @@
+# Preuve 20 — Contrôle d'accès par rôle (MinIO + PostgreSQL), 07/12/2026 15:41
+# Mise en place : bash scripts/setup_roles.sh ; tests ci-dessous (boto3 avec les identifiants de chaque rôle)
+
+rôle           lister gold     lister silver   lister bronze   lire gold       lire silver     lire bronze     ecrire gold     
+analyste-bi    AUTORISÉ        REFUSÉ (Access) REFUSÉ (Access) AUTORISÉ        REFUSÉ (Access) REFUSÉ (Access) REFUSÉ (Access) 
+data-scientist AUTORISÉ        AUTORISÉ        REFUSÉ (Access) AUTORISÉ        AUTORISÉ        REFUSÉ (Access) REFUSÉ (Access) 
+svc-ingestion  AUTORISÉ        AUTORISÉ        AUTORISÉ        AUTORISÉ        AUTORISÉ        AUTORISÉ        AUTORISÉ        
+
+# PostgreSQL : rôle superset_lecture
+-> connexion à analytics :
+ superset_lecture | analytics
+
+-> création de table dans analytics :
+ERROR:  permission denied for schema public
+-> connexion à bank (PII en clair) :
+psql: error: connection to server at "localhost" (::1), port 5432 failed: FATAL:  permission denied for database "bank"

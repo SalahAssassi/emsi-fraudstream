@@ -1,0 +1,51 @@
+# Preuve 24 — Supervision Prometheus / Grafana (11/12/2026 17:29), juste après le test de bout en bout (preuve 25)
+
+## Cibles Prometheus
+  fraudstream http://exporter:9105/metrics up
+  prometheus http://localhost:9090/metrics up
+
+## Requêtes PromQL (valeurs actuelles)
+> sum(fraudstream_spark_lag)
+    (total)                                       0
+> fraudstream_kafka_end_offset
+    topic=transactions                            1854381
+    topic=cdc.public.cartes                       1058
+    topic=cdc.public.clients                      1002
+    topic=ref.merchants                           693
+    topic=fraud.alerts                            14586
+> fraudstream_silver_rows_total
+    (total)                                       606
+> fraudstream_silver_quarantine_total
+    (total)                                       0
+> fraudstream_silver_latency_seconds
+    stat=moyenne                                  76
+    stat=max                                      76
+> fraudstream_score_alerts_total
+    (total)                                       28
+> fraudstream_score_latency_seconds
+    (total)                                       147
+> fraudstream_score_batch_duration_seconds
+    (total)                                       37.47600436210632
+> sort_desc(round(100*fraudstream_container_memory_bytes/fraudstream_container_memory_limit_bytes,0.1))
+    container=fraudstream-minio-1                 80.7
+    container=fraudstream-kafka-1                 76
+    container=fraudstream-airflow-1               74.5
+    container=fraudstream-mlflow-1                58.9
+    container=fraudstream-kafka-ui-1              52.2
+    container=fraudstream-connect-1               48.6
+    container=fraudstream-grafana-1               34.5
+    container=fraudstream-superset-1              22.4
+    container=fraudstream-postgres-1              21.8
+    container=fraudstream-exporter-1              15.7
+    container=fraudstream-prometheus-1            15.2
+    container=fraudstream-spark-1                 9.3
+
+## Grafana : tableau de bord provisionné et requête via sa source de données
+   FraudStream — santé du pipeline - 9 panneaux : Retard Spark (messages non traités) | Latence Kafka → Silver (moy.) | Alertes de fraude publiées | Lignes en quarantaine | Retard Spark par requête et topic | Débit d'entrée Kafka (messages/s) | Latence de bout en bout | Durée d'un micro-batch de scoring | RAM par conteneur (% de la limite)
+   Grafana -> Prometheus, fraudstream_score_alerts_total = [28]
+
+# Lecture :
+# - retard Spark = 0 : tout ce qui est dans Kafka a été lu par Bronze (offsets checkpoint = offsets de fin).
+# - fraud.alerts : 14 586 messages = 14 581 + 5 alertes du test de bout en bout ; score_alerts_total = 28 = 23 (preuve 18) + 5.
+# - latences (Kafka -> Silver 76 s, Kafka -> alerte 147 s) : mesurées en enchaînant À LA MAIN bronze, silver, score
+#   en mode "trigger once" (chaque spark-submit démarre une JVM, ~30 s). Ce ne sont pas des latences de flux continu.

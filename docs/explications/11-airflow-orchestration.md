@@ -38,7 +38,20 @@ if client.api.exec_inspect(exec_id)["ExitCode"] != 0: raise AirflowException(...
 ```
 
 ## 4. Ce que nous avons testé
-_(complété après exécution : voir `docs/preuves/` — exécutions réelles des deux DAG)_
+**DAG `fraudstream_daily`, exécution complète réussie** (preuve 19, run du 11/12) : 10 tâches sur 10 en succès, au premier essai, en 24 min :
+| Tâche | Durée |
+|---|---|
+| controle_flux, bronze, silver_qualite_ge, porte_qualite | 0,0 / 0,5 / 0,5 / 0,3 min |
+| gold, features | 1,9 / 1,3 min |
+| entrainement (LR + RF + GBT, envoi des modèles à MLflow) | 17,5 min |
+| promotion_si_meilleur | 0,1 min — RF réentraîné = production (0,8736) → **pas de nouvelle version** (`"promu": false`) |
+| scoring_nouvelles_tx, gold_kpi_alertes | 0,5 / 1,4 min |
+
+**Deux échecs utiles avant cette réussite** :
+1. Run du 06/12 : la **porte qualité a arrêté la chaîne** (preuve 19a) à cause du micro-batch d'injection d'anomalies (16,2 % de non-conformité sur 38 lignes) ; critère rendu pondéré par le volume (D36).
+2. Même run : tâche `entrainement` déclarée en échec alors que le job continuait — le flux de logs de l'API Docker avait été coupé (mise en veille du poste). Correction : en cas de coupure, la tâche interroge `exec_inspect` jusqu'au vrai code de sortie.
+
+**DAG `replay_kappa`** : voir fiche 12 et preuve 21.
 
 ## 5. Explication orale (30-60 s)
 « Airflow est le chef d'orchestre. Chaque nuit, le DAG quotidien vérifie que le CDC et Kafka fonctionnent, met à jour les couches Bronze et Silver, puis passe par une porte qualité : si trop de lignes sont en quarantaine, la chaîne s'arrête avant de publier des chiffres faux. Ensuite il recalcule Gold et les features, réentraîne les trois modèles, et ne promeut le nouveau que si son AUC-PR est meilleure. Le second DAG démontre l'architecture Kappa : on rejoue tout le journal Kafka depuis le début avec une nouvelle règle, dans des tables v2, puis on compare avec la v1. »
@@ -53,4 +66,6 @@ _(complété après exécution : voir `docs/preuves/` — exécutions réelles d
 ## 7. Pièges rencontrés
 - Le port 8080 est déjà pris par Kafka UI → Airflow sur 8081.
 - Le webserver lance 4 workers gunicorn par défaut → `AIRFLOW__WEBSERVER__WORKERS=1` (RAM).
+- Mettre un DAG en marche (`unpause`) déclenche immédiatement le dernier intervalle planifié (`catchup=False` ne rattrape que le plus récent) : penser à le remettre en pause après une démonstration.
+- Flux de logs Docker coupé par la mise en veille : suivi robuste par interrogation.
 - DAG en pause à la création (`DAGS_ARE_PAUSED_AT_CREATION`) : rien ne se lance tout seul au démarrage de la démo.

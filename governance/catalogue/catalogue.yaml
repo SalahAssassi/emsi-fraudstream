@@ -1,0 +1,261 @@
+# Catalogue de données FraudStream (alternative légère à OpenMetadata, D38).
+# Source de vérité de la gouvernance : propriétaire, classification, étiquettes PII par colonne, lignage.
+# Vérifié automatiquement contre les schémas Delta réels : src/fraudspark/build_catalogue.py
+#
+# Étiquettes : PII.direct | PII.indirect | PII.financier | PII.localisation | pseudonymise | technique
+# Niveaux    : C3 = confidentiel (PII en clair) | C2 = interne pseudonymisé | C1 = interne agrégé (anonyme)
+
+proprietaires:
+  ingestion: "Équipe data engineering (Bronze, Kafka, CDC)"
+  qualite: "Équipe data engineering (Silver, Great Expectations)"
+  decisionnel: "Équipe BI (Gold, Superset)"
+  ml: "Équipe data science (features, modèles, alertes)"
+
+sources_externes:
+  kafka.transactions: {description: "Topic des transactions (générateur / rejeu CSV), clé = cc_num", niveau: C3}
+  kafka.cdc.public.clients: {description: "CDC Debezium de la table PostgreSQL clients", niveau: C3}
+  kafka.cdc.public.cartes: {description: "CDC Debezium de la table PostgreSQL cartes", niveau: C3}
+  kafka.ref.merchants: {description: "Référentiel commerçants (topic compacté)", niveau: C1}
+  mlflow.registre: {description: "Registre MLflow fraudstream-detecteur-fraude (alias production)", niveau: C1}
+
+tables:
+  # ───────────── BRONZE : copie brute, PII en clair ─────────────
+  bronze.transactions:
+    proprietaire: ingestion
+    niveau: C3
+    description: "Messages Kafka bruts des transactions, sans transformation, avec métadonnées de lignage"
+    sources: [kafka.transactions]
+    job: src/fraudspark/bronze.py
+    colonnes:
+      key: "PII.financier PII.direct | cc_num en clair (clé Kafka)"
+      value: "PII.direct PII.financier PII.localisation | JSON brut : nom, adresse, date de naissance, PAN"
+      kafka_topic: "technique | lignage"
+      kafka_partition: "technique | lignage"
+      kafka_offset: "technique | lignage (rejeu précis)"
+      kafka_timestamp: "technique | heure d'arrivée dans Kafka"
+      ingested_at: "technique | heure d'écriture Bronze"
+      source: "technique | origine du message"
+      ingest_date: "technique | partition"
+  bronze.cdc:
+    proprietaire: ingestion
+    niveau: C3
+    description: "Événements CDC bruts (clients, cartes)"
+    sources: [kafka.cdc.public.clients, kafka.cdc.public.cartes]
+    job: src/fraudspark/bronze.py
+    colonnes:
+      key: "technique | clé primaire source"
+      value: "PII.direct PII.financier | enveloppe Debezium before/after"
+      kafka_topic: technique
+      kafka_partition: technique
+      kafka_offset: technique
+      kafka_timestamp: technique
+      ingested_at: technique
+      source: technique
+      ingest_date: technique
+  bronze.merchants:
+    proprietaire: ingestion
+    niveau: C1
+    description: "Référentiel commerçants brut"
+    sources: [kafka.ref.merchants]
+    job: src/fraudspark/bronze.py
+    colonnes:
+      key: technique
+      value: "| JSON commerçant (personne morale)"
+      kafka_topic: technique
+      kafka_partition: technique
+      kafka_offset: technique
+      kafka_timestamp: technique
+      ingested_at: technique
+      source: technique
+      ingest_date: technique
+
+  # ───────────── SILVER : nettoyé, validé, pseudonymisé ─────────────
+  silver.transactions:
+    proprietaire: qualite
+    niveau: C2
+    description: "Transactions valides, dédoublonnées, typées et pseudonymisées"
+    sources: [bronze.transactions]
+    job: src/fraudspark/silver.py
+    colonnes:
+      trans_num: "technique | identifiant de transaction"
+      trans_ts: "| horodatage métier"
+      trans_date: "| partition"
+      card_hash: "pseudonymise | SHA-256 salé de cc_num"
+      cc_masked: "pseudonymise | PAN masqué 6+4"
+      merchant: "| nom du commerçant"
+      merchant_id: "| clé commerçant"
+      category: "| catégorie de dépense"
+      amt: "PII.financier | montant"
+      gender: "PII.indirect | genre"
+      city: "PII.indirect | ville"
+      state: "PII.indirect | État"
+      zip3: "PII.indirect | code postal généralisé (3 chiffres)"
+      client_lat: "PII.localisation | arrondie à 2 décimales"
+      client_long: "PII.localisation | arrondie à 2 décimales"
+      city_pop: "| population de la ville"
+      age_band: "PII.indirect | tranche d'âge (remplace dob)"
+      merch_lat: "| position commerçant"
+      merch_long: "| position commerçant"
+      is_fraud: "| label"
+      source_file: "technique | fraudTrain / fraudTest / synthetic"
+      kafka_partition: technique
+      kafka_offset: technique
+      kafka_timestamp: technique
+      silver_processed_at: technique
+  silver.transactions_rejected:
+    proprietaire: qualite
+    niveau: C2
+    description: "Quarantaine : lignes rejetées par les règles de qualité, avec motifs"
+    sources: [bronze.transactions]
+    job: src/fraudspark/silver.py
+    colonnes:
+      trans_num: technique
+      trans_date_trans_time: "| horodatage brut"
+      category: "|"
+      amt: "PII.financier |"
+      is_fraud: "|"
+      gender: "PII.indirect |"
+      cc_masked: "pseudonymise | PAN masqué"
+      rejection_reasons: "| codes des règles violées"
+      kafka_partition: "technique | lien vers Bronze"
+      kafka_offset: "technique | lien vers Bronze"
+      kafka_timestamp: technique
+      batch_id: technique
+      rejected_at: technique
+  silver.quality_results:
+    proprietaire: qualite
+    niveau: C1
+    description: "Résultats Great Expectations par micro-batch et par expectation"
+    sources: [bronze.transactions]
+    job: src/fraudspark/silver.py
+    colonnes:
+      batch_id: technique
+      column: technique
+      details: "| échantillon de valeurs non conformes"
+      element_count: technique
+      expectation: technique
+      success: technique
+      suite: technique
+      unexpected_count: technique
+      unexpected_percent: technique
+      validated_at: technique
+  silver.cartes:
+    proprietaire: qualite
+    niveau: C2
+    description: "État courant des cartes (CDC), pseudonymisé"
+    sources: [bronze.cdc]
+    job: src/fraudspark/silver.py
+    colonnes:
+      card_id: technique
+      card_hash: pseudonymise
+      cc_masked: pseudonymise
+      client_id: "technique | identifiant technique du client"
+      plafond: "PII.financier |"
+      statut: "| active / bloquee / expiree"
+      created_at: technique
+      updated_at: technique
+      cdc_op: technique
+      cdc_ts: technique
+  silver.clients:
+    proprietaire: qualite
+    niveau: C2
+    description: "État courant des clients (CDC) sans nom, adresse, métier ni date de naissance"
+    sources: [bronze.cdc]
+    job: src/fraudspark/silver.py
+    colonnes:
+      client_id: technique
+      gender: PII.indirect
+      city: PII.indirect
+      state: PII.indirect
+      zip3: PII.indirect
+      client_lat: PII.localisation
+      client_long: PII.localisation
+      city_pop: "|"
+      age_band: PII.indirect
+      updated_at: technique
+      cdc_op: technique
+      cdc_ts: technique
+  silver.merchants:
+    proprietaire: qualite
+    niveau: C1
+    description: "Référentiel commerçants (dernier état)"
+    sources: [bronze.merchants]
+    job: src/fraudspark/silver.py
+    colonnes:
+      merchant_id: technique
+      merchant: "|"
+      merchant_name: "|"
+      category: "|"
+      updated_at: technique
+      cdc_op: technique
+
+  # ───────────── GOLD : modèle en étoile et agrégats ─────────────
+  gold.dim_date:
+    {proprietaire: decisionnel, niveau: C1, description: "Dimension calendrier", sources: [silver.transactions], job: src/fraudspark/gold.py,
+     colonnes: {date_key: technique, date: "|", annee: "|", trimestre: "|", mois: "|", nom_mois: "|", jour: "|", jour_semaine: "|", nom_jour: "|", week_end: "|"}}
+  gold.dim_time:
+    {proprietaire: decisionnel, niveau: C1, description: "Dimension heure / période de la journée", sources: [], job: src/fraudspark/gold.py,
+     colonnes: {heure: "|", periode: "|", est_nuit: "|"}}
+  gold.dim_card:
+    {proprietaire: decisionnel, niveau: C2, description: "Dimension carte", sources: [silver.cartes], job: src/fraudspark/gold.py,
+     colonnes: {card_hash: pseudonymise, cc_masked: pseudonymise, client_id: technique, plafond: PII.financier, statut: "|", statut_maj_le: technique}}
+  gold.dim_client:
+    {proprietaire: decisionnel, niveau: C2, description: "Dimension client (généralisée)", sources: [silver.clients], job: src/fraudspark/gold.py,
+     colonnes: {client_id: technique, genre: PII.indirect, tranche_age: PII.indirect, ville: PII.indirect, etat: PII.indirect, zip3: PII.indirect,
+                population_ville: "|", client_lat: PII.localisation, client_long: PII.localisation}}
+  gold.dim_merchant:
+    {proprietaire: decisionnel, niveau: C1, description: "Dimension commerçant", sources: [silver.merchants], job: src/fraudspark/gold.py,
+     colonnes: {merchant_id: technique, nom_commercant: "|", categorie_principale: "|"}}
+  gold.fact_transactions:
+    {proprietaire: decisionnel, niveau: C2, description: "Fait transaction (grain : une transaction)", sources: [silver.transactions, silver.cartes], job: src/fraudspark/gold.py,
+     colonnes: {trans_num: technique, date_key: technique, heure: "|", card_hash: pseudonymise, client_id: technique, merchant_id: technique,
+                categorie: "|", montant: PII.financier, est_fraude: "|", trans_ts: "|", source_file: technique}}
+  gold.cube_fraude:
+    {proprietaire: decisionnel, niveau: C1, description: "GROUP BY CUBE catégorie × tranche d'âge × période", sources: [gold.fact_transactions, gold.dim_client, gold.dim_time], job: src/fraudspark/gold.py,
+     colonnes: {categorie: "|", tranche_age: "|", periode: "|", niveau_agregation: technique, nb_transactions: "|", nb_fraudes: "|", taux_fraude_pct: "|", montant_total: "|", montant_fraude: "|"}}
+  gold.kpi_daily:
+    {proprietaire: decisionnel, niveau: C1, description: "Indicateurs journaliers", sources: [gold.fact_transactions, gold.fraud_alerts], job: src/fraudspark/gold.py,
+     colonnes: {date: "|", date_key: technique, nb_transactions: "|", nb_fraudes: "|", taux_fraude_pct: "|", montant_total: "|", montant_fraude: "|", panier_moyen: "|", nb_cartes_actives: "|", nb_alertes: "|"}}
+  gold.agg_categorie:
+    {proprietaire: decisionnel, niveau: C1, description: "Fraude par catégorie", sources: [gold.fact_transactions], job: src/fraudspark/gold.py,
+     colonnes: {categorie: "|", nb_transactions: "|", nb_fraudes: "|", taux_fraude_pct: "|", montant_fraude: "|"}}
+  gold.agg_etat:
+    {proprietaire: decisionnel, niveau: C1, description: "Fraude par État", sources: [gold.fact_transactions, gold.dim_client], job: src/fraudspark/gold.py,
+     colonnes: {etat: "|", nb_transactions: "|", nb_fraudes: "|", taux_fraude_pct: "|"}}
+  gold.agg_heatmap:
+    {proprietaire: decisionnel, niveau: C1, description: "Fraude par jour de semaine × heure", sources: [gold.fact_transactions], job: src/fraudspark/gold.py,
+     colonnes: {jour_semaine: "|", nom_jour: "|", heure: "|", nb_transactions: "|", nb_fraudes: "|", taux_fraude_pct: "|"}}
+  gold.features_transactions:
+    proprietaire: ml
+    niveau: C2
+    description: "Features ML par transaction, calculées sur le seul passé de la carte"
+    sources: [silver.transactions]
+    job: src/fraudspark/features.py
+    colonnes: {trans_num: technique, trans_ts: "|", card_hash: pseudonymise, cc_masked: pseudonymise, merchant_id: technique, source_file: technique,
+               amt: PII.financier, log_amt: "|", ratio_moyenne_carte: "|", nb_tx_1h: "|", nb_tx_24h: "|", montant_24h: PII.financier,
+               secondes_depuis_prec: "|", distance_km: "|", heure: "|", jour_semaine: "|", est_nuit: "|", log_city_pop: "|",
+               category: "|", age_band: PII.indirect, gender: PII.indirect, is_fraud: "|"}
+  gold.ml_metrics:
+    {proprietaire: ml, niveau: C1, description: "Métriques des modèles entraînés", sources: [gold.features_transactions], job: src/fraudspark/train.py,
+     colonnes: {duree_entrainement_s: "|", modele: "|", run_id: technique, seuil: "|", test_auc_pr: "|", test_auc_roc: "|", test_f1: "|", test_fn: "|",
+                test_fp: "|", test_precision: "|", test_rappel: "|", test_tn: "|", test_tp: "|", trained_at: technique, val_auc_pr: "|", val_f1: "|"}}
+  gold.fraud_alerts:
+    proprietaire: ml
+    niveau: C2
+    description: "Alertes de fraude (score ML, carte bloquée, dépassement de plafond), aussi publiées dans Kafka fraud.alerts"
+    sources: [gold.features_transactions, silver.transactions, silver.cartes, mlflow.registre]
+    job: src/fraudspark/score.py
+    colonnes: {trans_num: technique, trans_ts: "|", card_hash: pseudonymise, cc_masked: pseudonymise, merchant_id: technique, category: "|",
+               amt: PII.financier, score: "|", seuil: "|", motifs: "|", statut_carte: "|", plafond: PII.financier, label_connu: "|",
+               source_file: technique, version_modele: technique, mode: technique, alerte_creee_le: technique}
+
+# Restitution (copie de Gold dans PostgreSQL pour Superset, publish_analytics.py)
+restitution:
+  analytics.kpi_daily: [gold.kpi_daily]
+  analytics.agg_categorie: [gold.agg_categorie]
+  analytics.agg_etat: [gold.agg_etat]
+  analytics.agg_heatmap: [gold.agg_heatmap]
+  analytics.cube_fraude: [gold.cube_fraude]
+  analytics.ml_metrics: [gold.ml_metrics]
+  analytics.fraud_alerts: [gold.fraud_alerts]
+  analytics.quality_results: [silver.quality_results]

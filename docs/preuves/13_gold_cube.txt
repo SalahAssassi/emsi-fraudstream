@@ -1,0 +1,163 @@
+# Preuve 13 - Couche Gold : étoile, GROUP BY CUBE, KPI - 2026-12-06T21:47:23+00:00
+# Commandes : spark-submit src/fraudspark/gold.py ; spark-submit src/fraudspark/inspect_gold.py
+
+## Sortie de gold.py
+[gold] dim_date 731 / dim_time 24 / dim_card 999 / dim_client 999 / dim_merchant 693 / fact_transactions 1,853,614 / cube_fraude 468 / kpi_daily 731 / agg_categorie 14 / agg_etat 51 / agg_heatmap 168 (durée 1 min 38 s)
+
+===== 1. Intégrité de l'étoile (clés étrangères sans correspondance = 0 attendu) =====
+SELECT COUNT(*) AS faits,
+       SUM(CASE WHEN d.date_key IS NULL THEN 1 ELSE 0 END)     AS sans_date,
+       SUM(CASE WHEN c.card_hash IS NULL THEN 1 ELSE 0 END)    AS sans_carte,
+       SUM(CASE WHEN cl.client_id IS NULL THEN 1 ELSE 0 END)   AS sans_client,
+       SUM(CASE WHEN m.merchant_id IS NULL THEN 1 ELSE 0 END)  AS sans_commercant
+FROM fact_transactions f
+LEFT JOIN dim_date d ON f.date_key = d.date_key
+LEFT JOIN dim_card c ON f.card_hash = c.card_hash
+LEFT JOIN dim_client cl ON f.client_id = cl.client_id
+LEFT JOIN dim_merchant m ON f.merchant_id = m.merchant_id
+
++-------+---------+----------+-----------+---------------+
+|faits  |sans_date|sans_carte|sans_client|sans_commercant|
++-------+---------+----------+-----------+---------------+
+|1853614|0        |0         |0          |0              |
++-------+---------+----------+-----------+---------------+
+
+
+===== 2. dim_date : couverture =====
+SELECT MIN(date), MAX(date), COUNT(*) AS jours, SUM(CAST(week_end AS INT)) AS jours_week_end FROM dim_date
+
++----------+----------+-----+--------------+
+|min(date) |max(date) |jours|jours_week_end|
++----------+----------+-----+--------------+
+|2019-01-01|2026-12-06|731  |208           |
++----------+----------+-----+--------------+
+
+
+===== 3. GROUP BY CUBE : total général (niveau 7 = toutes les colonnes agrégées) =====
+SELECT * FROM cube_fraude WHERE niveau_agregation = 7
+
++---------+-----------+-------+-----------------+---------------+----------+---------------+--------------+--------------+
+|categorie|tranche_age|periode|niveau_agregation|nb_transactions|nb_fraudes|taux_fraude_pct|montant_total |montant_fraude|
++---------+-----------+-------+-----------------+---------------+----------+---------------+--------------+--------------+
+|NULL     |NULL       |NULL   |7                |1853614        |9662      |0.521          |1.2987891519E8|5129390.0     |
++---------+-----------+-------+-----------------+---------------+----------+---------------+--------------+--------------+
+
+
+===== 4. GROUP BY CUBE : par période de la journée seule (niveau 6) =====
+SELECT periode, nb_transactions, nb_fraudes, taux_fraude_pct, montant_fraude
+FROM cube_fraude WHERE niveau_agregation = 6 ORDER BY taux_fraude_pct DESC
+
++----------+---------------+----------+---------------+--------------+
+|periode   |nb_transactions|nb_fraudes|taux_fraude_pct|montant_fraude|
++----------+---------------+----------+---------------+--------------+
+|nuit      |555053         |8316      |1.498          |4374091.52    |
+|soir      |375518         |420       |0.112          |273651.11     |
+|apres-midi|561117         |569       |0.101          |356791.03     |
+|matin     |361926         |357       |0.099          |124856.34     |
++----------+---------------+----------+---------------+--------------+
+
+
+===== 5. GROUP BY CUBE : par tranche d'âge seule (niveau 5) =====
+SELECT tranche_age, nb_transactions, nb_fraudes, taux_fraude_pct
+FROM cube_fraude WHERE niveau_agregation = 5 ORDER BY tranche_age
+
++-----------+---------------+----------+---------------+
+|tranche_age|nb_transactions|nb_fraudes|taux_fraude_pct|
++-----------+---------------+----------+---------------+
+|18-25      |27829          |130       |0.467          |
+|26-35      |270231         |1439      |0.533          |
+|36-45      |432357         |1818      |0.42           |
+|46-55      |425553         |1658      |0.39           |
+|56-65      |284680         |1906      |0.67           |
+|66+        |412964         |2711      |0.656          |
++-----------+---------------+----------+---------------+
+
+
+===== 6. GROUP BY CUBE : top 10 catégorie x période (niveau 2) par taux de fraude =====
+SELECT categorie, periode, nb_transactions, nb_fraudes, taux_fraude_pct
+FROM cube_fraude WHERE niveau_agregation = 2 ORDER BY taux_fraude_pct DESC LIMIT 10
+
++-------------+----------+---------------+----------+---------------+
+|categorie    |periode   |nb_transactions|nb_fraudes|taux_fraude_pct|
++-------------+----------+---------------+----------+---------------+
+|shopping_net |nuit      |44467          |1885      |4.239          |
+|grocery_pos  |apres-midi|1540           |40        |2.597          |
+|misc_net     |nuit      |40413          |1023      |2.531          |
+|grocery_pos  |soir      |1112           |27        |2.428          |
+|grocery_pos  |nuit      |87896          |1988      |2.262          |
+|shopping_pos |nuit      |49459          |873       |1.765          |
+|travel       |nuit      |9777           |122       |1.248          |
+|personal_care|nuit      |21830          |247       |1.131          |
+|misc_net     |soir      |5590           |62        |1.109          |
+|misc_net     |apres-midi|8070           |76        |0.942          |
++-------------+----------+---------------+----------+---------------+
+
+
+===== 7. Nombre de lignes par niveau d'agrégation du cube =====
+SELECT niveau_agregation, COUNT(*) AS lignes FROM cube_fraude GROUP BY 1 ORDER BY 1
+
++-----------------+------+
+|niveau_agregation|lignes|
++-----------------+------+
+|0                |286   |
+|1                |84    |
+|2                |49    |
+|3                |14    |
+|4                |24    |
+|5                |6     |
+|6                |4     |
+|7                |1     |
++-----------------+------+
+
+
+===== 8. agg_categorie (taux de fraude par catégorie) =====
+SELECT * FROM agg_categorie ORDER BY taux_fraude_pct DESC
+
++--------------+---------------+----------+---------------+--------------+
+|categorie     |nb_transactions|nb_fraudes|taux_fraude_pct|montant_fraude|
++--------------+---------------+----------+---------------+--------------+
+|shopping_net  |139412         |2220      |1.592          |2215916.19    |
+|misc_net      |90735          |1186      |1.307          |946888.7      |
+|grocery_pos   |176295         |2233      |1.267          |699028.52     |
+|shopping_pos  |166539         |1057      |0.635          |928797.61     |
+|gas_transport |188122         |772       |0.41           |9442.53       |
+|misc_pos      |114297         |322       |0.282          |68494.84      |
+|travel        |58029          |156       |0.269          |1399.47       |
+|grocery_net   |64957          |175       |0.269          |2108.21       |
+|personal_care |130181         |290       |0.223          |7571.96       |
+|entertainment |134205         |292       |0.218          |147399.96     |
+|kids_pets     |161823         |304       |0.188          |5619.53       |
+|food_dining   |130830         |205       |0.157          |24739.16      |
+|health_fitness|122645         |185       |0.151          |3751.36       |
+|home          |175544         |265       |0.151          |68231.96      |
++--------------+---------------+----------+---------------+--------------+
+
+
+===== 9. kpi_daily : 5 jours avec le plus de fraudes =====
+SELECT date, nb_transactions, nb_fraudes, taux_fraude_pct, montant_total, montant_fraude,
+       panier_moyen, nb_cartes_actives FROM kpi_daily ORDER BY nb_fraudes DESC LIMIT 5
+
++----------+---------------+----------+---------------+-------------+--------------+------------+-----------------+
+|date      |nb_transactions|nb_fraudes|taux_fraude_pct|montant_total|montant_fraude|panier_moyen|nb_cartes_actives|
++----------+---------------+----------+---------------+-------------+--------------+------------+-----------------+
+|2019-02-25|2342           |50        |2.135          |179114.27    |27408.2       |76.48       |779              |
+|2019-02-12|2361           |44        |1.864          |181275.21    |23735.67      |76.78       |765              |
+|2019-02-28|3141           |44        |1.401          |224926.55    |16706.08      |71.61       |819              |
+|2019-05-20|3177           |44        |1.385          |247510.33    |25741.34      |77.91       |830              |
+|2019-06-29|3357           |43        |1.281          |248281.06    |22824.88      |73.96       |826              |
++----------+---------------+----------+---------------+-------------+--------------+------------+-----------------+
+
+
+===== 10. agg_etat : 5 États au plus fort taux (au moins 5 000 transactions) =====
+SELECT * FROM agg_etat WHERE nb_transactions >= 5000 ORDER BY taux_fraude_pct DESC LIMIT 5
+
++----+---------------+----------+---------------+
+|etat|nb_transactions|nb_fraudes|taux_fraude_pct|
++----+---------------+----------+---------------+
+|OR  |26431          |198       |0.749          |
+|NH  |11745          |79        |0.673          |
+|VA  |41790          |273       |0.653          |
+|TN  |24930          |159       |0.638          |
+|NE  |34450          |217       |0.63           |
++----+---------------+----------+---------------+
+

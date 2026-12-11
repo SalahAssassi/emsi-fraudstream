@@ -67,6 +67,9 @@ services:
     volumes:
       - pg_data:/var/lib/postgresql/data                              # données persistantes
       - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro  # tables
+      - ./infra/postgres/02-mlflow.sql:/docker-entrypoint-initdb.d/02-mlflow.sql:ro  # base MLflow
+      - ./infra/postgres/03-airflow.sql:/docker-entrypoint-initdb.d/03-airflow.sql:ro  # base Airflow
+      - ./infra/postgres/04-analytics-superset.sql:/docker-entrypoint-initdb.d/04-analytics-superset.sql:ro  # bases analytics + Superset
     mem_limit: 512m
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
@@ -164,6 +167,7 @@ services:
     command: ["sleep", "infinity"]
     ports:
       - "4040:4040"                   # Spark UI
+      - "8888:8888"                   # Jupyter (notebook de présentation des résultats ML)
     environment:
       KAFKA_BOOTSTRAP: kafka:9092
       LAKE: s3a://lakehouse
@@ -173,11 +177,153 @@ services:
       # Sel secret de la pseudonymisation (SHA-256 salé de cc_num) : à définir dans .env
       PSEUDO_SALT: ${PSEUDO_SALT:-fraudstream-dev-salt}
       MLFLOW_TRACKING_URI: http://mlflow:5000
+      # PostgreSQL : effacement RGPD (erase_client.py) et publication analytics (Superset)
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-bank}
     volumes:
       - ./src:/opt/fraudstream/src:ro
+      - ./notebooks:/opt/fraudstream/notebooks
       - ./docs/preuves:/opt/fraudstream/preuves
+      - ./governance:/opt/fraudstream/governance   # catalogue (build_catalogue.py écrit catalogue.md)
       - ./data/raw:/data/raw:ro
+    healthcheck:
+      disable: true                   # le healthcheck de l'image de base vise un serveur Jupyter
     mem_limit: 4g
+
+  # ─────────────────────────────────────────────
+  # MLflow : suivi des expériences + registre de modèles (alias "production")
+  # Même image que Spark (pas de nouvelle image à télécharger).
+  # Métadonnées -> PostgreSQL (base mlflow) ; artefacts -> s3://lakehouse/mlflow (MinIO)
+  # ─────────────────────────────────────────────
+  mlflow:
+    image: fraudstream-spark:1.0
+    profiles: ["mlops"]
+    hostname: mlflow
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      MLFLOW_S3_ENDPOINT_URL: http://minio:9000
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-fraudstream}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-fraudstream-minio-dev}
+    command:
+      - bash
+      - -c
+      - >-
+        mlflow server --host 0.0.0.0 --port 5000 --workers 1
+        --backend-store-uri "postgresql://$${POSTGRES_USER}:$${POSTGRES_PASSWORD}@postgres:5432/mlflow"
+        --artifacts-destination s3://lakehouse/mlflow
+        --gunicorn-opts "--worker-class gthread --threads 8 --timeout 300"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:5000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    mem_limit: 768m
+
+  # ─────────────────────────────────────────────
+  # Airflow (LocalExecutor, un seul conteneur : scheduler + webserver + triggerer)
+  # Les tâches lancent spark-submit dans fraudstream-spark-1 via l'API Docker.
+  # ─────────────────────────────────────────────
+  airflow:
+    image: apache/airflow:2.10.5-python3.12
+    profiles: ["mlops"]
+    hostname: airflow
+    ports:
+      - "8081:8080"                   # 8080 est déjà pris par Kafka UI
+    depends_on:
+      postgres:
+        condition: service_healthy
+    user: "50000:0"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__PARALLELISM: "2"
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "1"   # une tâche Spark à la fois (RAM)
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+      AIRFLOW__WEBSERVER__WORKERS: "1"
+      AIRFLOW__SCHEDULER__DAG_DIR_LIST_INTERVAL: "30"
+      AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-fraudstream-admin}
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/start_airflow.sh:/opt/airflow/start_airflow.sh:ro
+      - /var/run/docker.sock:/var/run/docker.sock   # pour lancer les jobs dans le conteneur Spark
+    command: ["bash", "/opt/airflow/start_airflow.sh"]
+    mem_limit: 1536m
+
+  superset:
+    image: apache/superset:4.1.2
+    profiles: ["viz"]
+    hostname: superset
+    ports:
+      - "8088:8088"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      SUPERSET_SECRET_KEY: ${SUPERSET_SECRET_KEY:-fraudstream-superset-dev-key-a-changer}
+      SUPERSET_ADMIN_PASSWORD: ${SUPERSET_ADMIN_PASSWORD:-fraudstream-admin}
+      SUPERSET_CONFIG_PATH: /app/pythonpath/superset_config.py
+      PG_SUPERSET_RO_PASSWORD: ${PG_SUPERSET_RO_PASSWORD:-superset-lecture-dev-pwd}
+    volumes:
+      - ./infra/superset/superset_config.py:/app/pythonpath/superset_config.py:ro
+      - ./infra/superset/start_superset.sh:/app/start_superset.sh:ro
+      - ./infra/superset/setup_dashboards.py:/app/setup_dashboards.py:ro
+    command: ["bash", "/app/start_superset.sh"]
+    mem_limit: 1g
+
+  exporter:                           # métriques FraudStream pour Prometheus (monitoring/exporter.py)
+    image: fraudstream-spark:1.0
+    profiles: ["viz"]
+    hostname: exporter
+    user: root                        # lecture du socket Docker (RAM des conteneurs)
+    ports:
+      - "9105:9105"
+    environment:
+      AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:-fraudstream}
+      AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:-fraudstream-minio-dev}
+      AWS_DEFAULT_REGION: us-east-1
+    volumes:
+      - ./monitoring/exporter.py:/opt/monitoring/exporter.py:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    command: ["python", "/opt/monitoring/exporter.py"]
+    healthcheck:
+      disable: true
+    mem_limit: 256m
+
+  prometheus:
+    image: prom/prometheus:v3.1.0
+    profiles: ["viz"]
+    hostname: prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=7d"]
+    mem_limit: 256m
+
+  grafana:
+    image: grafana/grafana:11.4.0
+    profiles: ["viz"]
+    hostname: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-fraudstream-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    mem_limit: 256m
 
 volumes:
   kafka_data:

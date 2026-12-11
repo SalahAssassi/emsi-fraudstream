@@ -1,0 +1,15 @@
+# Preuve 19a — La porte qualité arrête la chaîne (exécution Airflow réelle, 07/12/2026)
+# DAG fraudstream_daily, run scheduled__2026-12-06T02:00:00+00:00, tâche porte_qualite (critère v1 : pire expectation d'un micro-batch)
+
+[2026-12-07T15:33:21.538+0000] {fraudstream_utils.py:25} INFO - Commande : spark-submit --driver-memory 2g src/fraudspark/quality_gate.py  (env : {})
+[2026-12-07T15:33:42.553+0000] {fraudstream_utils.py:31} INFO - [qualite] valides=1,854,214 quarantaine=91 taux_rejet=0.0049 % (max 1.0 %) ; pire expectation sur les batchs [1, 2, 3, 4, 5] : 16.216 % de valeurs non conformes (max 1.0 %)
+[2026-12-07T15:33:42.554+0000] {fraudstream_utils.py:31} INFO - [qualite] ÉCHEC : la chaîne s'arrête avant Gold
+    raise AirflowException(f"{script} a échoué (code {code})")
+airflow.exceptions.AirflowException: quality_gate.py a échoué (code 1)
+[2026-12-07T15:33:42.965+0000] {taskinstance.py:1226} INFO - Marking task as UP_FOR_RETRY. dag_id=fraudstream_daily, task_id=porte_qualite, run_id=scheduled__2026-12-06T02:00:00+00:00, execution_date=20261206T020000, start_date=20261207T153321, end_date=20261207T153342
+    raise AirflowException(f"{script} a échoué (code {code})")
+airflow.exceptions.AirflowException: quality_gate.py a échoué (code 1)
+
+# Cause : batch Silver 4 du 06/12 (38 lignes) = injection volontaire d'anomalies (preuve 10) : 6 'crypto_casino' sur 38 = 16,2 %.
+# Ces lignes sont déjà en quarantaine ; mais un max par micro-batch donne autant de poids à 38 lignes qu'à 253 678.
+# Critère corrigé (D36) : taux de non-conformité pondéré par le volume, par expectation, sur les batchs des dernières 24 h.

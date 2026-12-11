@@ -18,3 +18,13 @@ KT --create --if-not-exists --topic fraud.alerts --partitions 3 --replication-fa
 KT --describe --topic transactions
 KT --describe --topic ref.merchants
 KT --describe --topic fraud.alerts
+
+# Topics CDC (créés automatiquement par Debezium avec la rétention par défaut de 7 jours) :
+# rétention infinie pour que le rejeu Kappa puisse toujours reconstruire les référentiels.
+for t in cdc.public.clients cdc.public.cartes; do
+  if KT --list | grep -qx "$t"; then
+    docker exec -e KAFKA_HEAP_OPTS="-Xmx128m" fraudstream-kafka-1 /opt/kafka/bin/kafka-configs.sh \
+      --bootstrap-server kafka:9092 --alter --entity-type topics --entity-name "$t" \
+      --add-config retention.ms=-1
+  fi
+done

@@ -1,0 +1,22 @@
+# Preuve 15 — Entraînement et comparaison des 3 modèles (exécuté le 07/12/2026)
+# Commande : docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/train.py --models lr,rf,gbt --promote if-better
+
+[train] découpage : {"cutoff": "2020-03-06 06:26:20", "train_fit": 1037288, "train_fit_fraudes": 5968, "validation": 259387, "validation_fraudes": 1538, "test": 555719, "test_fraudes": 2145, "poids_fraude": 86.904, "poids_normal": 0.5029}
+[train] lr: AUC-PR test=0.3076 ROC=0.9863 seuil=0.96 P=0.361 R=0.709 F1=0.478 (11 s)
+[train] rf: AUC-PR test=0.8736 ROC=0.9962 seuil=0.87 P=0.808 R=0.804 F1=0.806 (47 s)
+[train] gbt: AUC-PR test=0.8808 ROC=0.9974 seuil=0.96 P=0.790 R=0.848 F1=0.818 (71 s)
+[train] décision : {"meilleur_modele": "rf", "run_id": "72d55ab7ed81461ca141d070256e98ef", "val_auc_pr": 0.9125547846127829, "test_auc_pr": 0.8735575001221719, "version_production_actuelle": "1", "auc_pr_production_actuelle": 0.307576370626244, "promu": true, "nouvelle_version_production": "2"}
+| Modèle | AUC-PR (test) | AUC-ROC (test) | Seuil | Précision | Rappel | F1 | TP | FP | FN | TN | Durée (s) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| lr | 0.3076 | 0.9863 | 0.96 | 0.361 | 0.709 | 0.478 | 1520 | 2692 | 625 | 550882 | 10.9 |
+| rf | 0.8736 | 0.9962 | 0.87 | 0.808 | 0.804 | 0.806 | 1725 | 410 | 420 | 553164 | 47.0 |
+| gbt | 0.8808 | 0.9974 | 0.96 | 0.790 | 0.848 | 0.818 | 1818 | 483 | 327 | 553091 | 70.5 |
+
+| Modèle | run_id | AUC-PR validation | AUC-PR test |
+|---|---|---|---|
+| gbt | 652d0e3a | 0.9085 | 0.8808 |
+| rf | 72d55ab7 | 0.9126 | 0.8736 |
+| lr | b0015c4e | 0.4172 | 0.3076 |
+
+Registre : production -> version 2 | run 72d55ab7 | seuil 0.87
+Versions : [('2', '72d55ab7'), ('1', '482a597e')]

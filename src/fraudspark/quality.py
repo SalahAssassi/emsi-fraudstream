@@ -6,11 +6,16 @@ Les règles sont définies UNE SEULE FOIS (liste RULES) et servent à deux chose
      (silver/transactions_rejected) avec la liste des règles violées.
 """
 import json
+import os
 from datetime import datetime, timezone
 
 import great_expectations as gx
 import great_expectations.expectations as gxe
 from pyspark.sql import functions as F
+
+# Montant maximal accepté. Paramétrable pour démontrer le rejeu Kappa : on rejoue tout
+# l'historique avec une NOUVELLE règle (ex. QUALITY_AMT_MAX=5000) dans des tables _v2.
+AMT_MAX = float(os.getenv("QUALITY_AMT_MAX", "50000"))
 
 CATEGORIES = ["entertainment", "food_dining", "gas_transport", "grocery_net", "grocery_pos",
               "health_fitness", "home", "kids_pets", "misc_net", "misc_pos", "personal_care",
@@ -34,8 +39,8 @@ RULES = [
      gxe.ExpectColumnValuesToNotBeNull(column="amt"),
      "amt IS NOT NULL"),
     ("montant_hors_bornes",
-     gxe.ExpectColumnValuesToBeBetween(column="amt", min_value=0.01, max_value=50000),
-     "amt BETWEEN 0.01 AND 50000"),
+     gxe.ExpectColumnValuesToBeBetween(column="amt", min_value=0.01, max_value=AMT_MAX),
+     f"amt BETWEEN 0.01 AND {AMT_MAX}"),
     ("categorie_inconnue",
      gxe.ExpectColumnValuesToBeInSet(column="category", value_set=CATEGORIES),
      "category IN (" + ", ".join(f"'{c}'" for c in CATEGORIES) + ")"),

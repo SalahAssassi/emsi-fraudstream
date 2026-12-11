@@ -1,0 +1,31 @@
+# Preuve 17 — Scoring batch de fraudTest avec le modèle en production (exécuté le 07/12/2026 15:23)
+# Commande : docker exec fraudstream-spark-1 spark-submit src/fraudspark/score.py --mode batch --source fraudTest
+
+2026/12/07 15:23:34 INFO mlflow.spark: URI 'models:/fraudstream-detecteur-fraude@production/sparkml' does not point to the current DFS.
+2026/12/07 15:23:34 INFO mlflow.spark: File 'models:/fraudstream-detecteur-fraude@production/sparkml' not found on DFS. Will attempt to upload the file.
+[score] modèle fraudstream-detecteur-fraude v2 (rf), seuil 0.87
+[score] batch fraudTest: 14558 nouvelle(s) alerte(s) publiée(s) dans gold.fraud_alerts et fraud.alerts
+[score] gold.fraud_alerts : 14,558 alertes au total
++-------------------+-----+
+|              motif|count|
++-------------------+-----+
+|depassement_plafond|  366|
+|      carte_bloquee|12194|
+|           score_ml| 2135|
++-------------------+-----+
++-----+-----------+-----+
+| mode|label_connu|count|
++-----+-----------+-----+
+|batch|          0|12827|
+|batch|          1| 1731|
++-----+-----------+-----+
+real	0m36.413s
+fraud.alerts:0:4653
+fraud.alerts:1:5022
+fraud.alerts:2:4883
+# exemple message fraud.alerts : 08f952579d87f4be2f19e7d5b237c58f1ec61263e4565bedfb1641587aa6566d	{"trans_num":"85983208731c1af82b542d5523444ad0","trans_ts":"2020-12-07 20:53:04","cc_masked":"358275******9201","category":"travel","amt":4925.21,"score":0.1752,"seuil":0.87,"motifs":["depassement_plafond"],"statut_carte":"active","version_modele":"2","alerte_creee_le":"2026-12-07 15:23:43.426271"}
+# exemple message fraud.alerts : 017106701d020b2c90a6787aad1eac8de90fc3bb35aa94971b87f755e9b3bd15	{"trans_num":"ea90c73351c33bc718484b849f26ff0d","trans_ts":"2020-11-26 05:00:48","cc_masked":"358363******4947","category":"misc_net","amt":764.47,"score":0.8948,"seuil":0.87,"motifs":["score_ml"],"statut_carte":"active","version_modele":"2","alerte_creee_le":"2026-12-07 15:23:43.426271"}
+# Lecture : 2 135 alertes "score_ml" = TP 1 725 + FP 410 du RF sur le test (preuve 15), cohérent.
+# 12 194 alertes "carte_bloquee" : en rejeu historique, le statut utilisé est l'état ACTUEL des 22 cartes
+# bloquées (CDC), appliqué à tout leur historique 2020. En flux, le statut est celui du moment de la transaction.
+# Offsets fraud.alerts : 4 653 + 5 022 + 4 883 = 14 558 messages = nombre d'alertes Delta.

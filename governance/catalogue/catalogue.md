@@ -60,29 +60,29 @@ flowchart LR
 
 | Table | Niveau | Propriétaire | Lignes | Dernière version Delta | Job |
 |---|---|---|---|---|---|
-| `bronze.transactions` | C3 | Équipe data engineering (Bronze, Kafka, CDC) | 1,854,381 | v12 (STREAMING UPDATE, 11/12/2026 17:25) | `src/fraudspark/bronze.py` |
-| `bronze.cdc` | C3 | Équipe data engineering (Bronze, Kafka, CDC) | 2,060 | v1 (STREAMING UPDATE, 11/12/2026 17:25) | `src/fraudspark/bronze.py` |
+| `bronze.transactions` | C3 | Équipe data engineering (Bronze, Kafka, CDC) | 1,854,394 | v17 (STREAMING UPDATE, 20/12/2026 15:05) | `src/fraudspark/bronze.py` |
+| `bronze.cdc` | C3 | Équipe data engineering (Bronze, Kafka, CDC) | 2,060 | v4 (DELETE, 11/12/2026 17:40) | `src/fraudspark/bronze.py` |
 | `bronze.merchants` | C1 | Équipe data engineering (Bronze, Kafka, CDC) | 693 | v0 (STREAMING UPDATE, 06/12/2026 20:30) | `src/fraudspark/bronze.py` |
-| `silver.transactions` | C2 | Équipe data engineering (Silver, Great Expectations) | 1,854,220 | v6 (MERGE, 11/12/2026 17:26) | `src/fraudspark/silver.py` |
-| `silver.transactions_rejected` | C2 | Équipe data engineering (Silver, Great Expectations) | 91 | v6 (WRITE, 11/12/2026 17:25) | `src/fraudspark/silver.py` |
-| `silver.quality_results` | C1 | Équipe data engineering (Silver, Great Expectations) | 91 | v6 (WRITE, 11/12/2026 17:25) | `src/fraudspark/silver.py` |
-| `silver.cartes` | C2 | Équipe data engineering (Silver, Great Expectations) | 1,000 | v1 (MERGE, 11/12/2026 17:25) | `src/fraudspark/silver.py` |
-| `silver.clients` | C2 | Équipe data engineering (Silver, Great Expectations) | 1,000 | v1 (MERGE, 11/12/2026 17:25) | `src/fraudspark/silver.py` |
+| `silver.transactions` | C2 | Équipe data engineering (Silver, Great Expectations) | 1,854,233 | v11 (MERGE, 20/12/2026 15:07) | `src/fraudspark/silver.py` |
+| `silver.transactions_rejected` | C2 | Équipe data engineering (Silver, Great Expectations) | 91 | v10 (WRITE, 20/12/2026 15:06) | `src/fraudspark/silver.py` |
+| `silver.quality_results` | C1 | Équipe data engineering (Silver, Great Expectations) | 143 | v10 (WRITE, 20/12/2026 15:06) | `src/fraudspark/silver.py` |
+| `silver.cartes` | C2 | Équipe data engineering (Silver, Great Expectations) | 999 | v2 (DELETE, 11/12/2026 17:36) | `src/fraudspark/silver.py` |
+| `silver.clients` | C2 | Équipe data engineering (Silver, Great Expectations) | 999 | v2 (DELETE, 11/12/2026 17:36) | `src/fraudspark/silver.py` |
 | `silver.merchants` | C1 | Équipe data engineering (Silver, Great Expectations) | 693 | v0 (WRITE, 06/12/2026 20:35) | `src/fraudspark/silver.py` |
-| `gold.dim_date` | C1 | Équipe BI (Gold, Superset) | 732 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.dim_time` | C1 | Équipe BI (Gold, Superset) | 24 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.dim_card` | C2 | Équipe BI (Gold, Superset) | 999 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.dim_client` | C2 | Équipe BI (Gold, Superset) | 999 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.dim_merchant` | C1 | Équipe BI (Gold, Superset) | 693 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.fact_transactions` | C2 | Équipe BI (Gold, Superset) | 1,854,214 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.cube_fraude` | C1 | Équipe BI (Gold, Superset) | 481 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.kpi_daily` | C1 | Équipe BI (Gold, Superset) | 732 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.agg_categorie` | C1 | Équipe BI (Gold, Superset) | 14 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.agg_etat` | C1 | Équipe BI (Gold, Superset) | 51 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.agg_heatmap` | C1 | Équipe BI (Gold, Superset) | 168 | v3 (WRITE, 11/12/2026 17:08) | `src/fraudspark/gold.py` |
-| `gold.features_transactions` | C2 | Équipe data science (features, modèles, alertes) | 1,854,214 | v2 (WRITE, 11/12/2026 16:49) | `src/fraudspark/features.py` |
+| `gold.dim_date` | C1 | Équipe BI (Gold, Superset) | 733 | v4 (WRITE, 11/12/2026 17:31) | `src/fraudspark/gold.py` |
+| `gold.dim_time` | C1 | Équipe BI (Gold, Superset) | 24 | v4 (WRITE, 11/12/2026 17:31) | `src/fraudspark/gold.py` |
+| `gold.dim_card` | C2 | Équipe BI (Gold, Superset) | 999 | v5 (DELETE, 11/12/2026 17:36) | `src/fraudspark/gold.py` |
+| `gold.dim_client` | C2 | Équipe BI (Gold, Superset) | 999 | v5 (DELETE, 11/12/2026 17:37) | `src/fraudspark/gold.py` |
+| `gold.dim_merchant` | C1 | Équipe BI (Gold, Superset) | 693 | v4 (WRITE, 11/12/2026 17:31) | `src/fraudspark/gold.py` |
+| `gold.fact_transactions` | C2 | Équipe BI (Gold, Superset) | 1,854,214 | v5 (DELETE, 11/12/2026 17:37) | `src/fraudspark/gold.py` |
+| `gold.cube_fraude` | C1 | Équipe BI (Gold, Superset) | 481 | v4 (WRITE, 11/12/2026 17:32) | `src/fraudspark/gold.py` |
+| `gold.kpi_daily` | C1 | Équipe BI (Gold, Superset) | 733 | v4 (WRITE, 11/12/2026 17:32) | `src/fraudspark/gold.py` |
+| `gold.agg_categorie` | C1 | Équipe BI (Gold, Superset) | 14 | v4 (WRITE, 11/12/2026 17:32) | `src/fraudspark/gold.py` |
+| `gold.agg_etat` | C1 | Équipe BI (Gold, Superset) | 51 | v4 (WRITE, 11/12/2026 17:32) | `src/fraudspark/gold.py` |
+| `gold.agg_heatmap` | C1 | Équipe BI (Gold, Superset) | 168 | v4 (WRITE, 11/12/2026 17:32) | `src/fraudspark/gold.py` |
+| `gold.features_transactions` | C2 | Équipe data science (features, modèles, alertes) | 1,854,214 | v4 (DELETE, 11/12/2026 17:37) | `src/fraudspark/features.py` |
 | `gold.ml_metrics` | C1 | Équipe data science (features, modèles, alertes) | 7 | v2 (WRITE, 11/12/2026 17:06) | `src/fraudspark/train.py` |
-| `gold.fraud_alerts` | C2 | Équipe data science (features, modèles, alertes) | 14,586 | v4 (MERGE, 11/12/2026 17:27) | `src/fraudspark/score.py` |
+| `gold.fraud_alerts` | C2 | Équipe data science (features, modèles, alertes) | 14,585 | v9 (MERGE, 20/12/2026 15:08) | `src/fraudspark/score.py` |
 
 ### `bronze.transactions` — C3
 

@@ -326,6 +326,34 @@ services:
       - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
     mem_limit: 256m
 
+  # ─────────────────────────────────────────────
+  # Streamlit : interface de présentation (lecture seule) de la plateforme
+  # Lit Gold (Delta) sur MinIO avec le compte "restitution", l'API MLflow et les offsets Kafka
+  # ─────────────────────────────────────────────
+  streamlit:
+    image: fraudstream-streamlit:1.0
+    build: ./apps/streamlit
+    profiles: ["viz"]
+    hostname: streamlit
+    ports:
+      - "${STREAMLIT_PORT:-8501}:8501"
+    environment:
+      KAFKA_BOOTSTRAP: kafka:9092
+      S3_ENDPOINT: http://minio:9000
+      LAKE_BUCKET: lakehouse
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      # Allocateurs qui rendent la mémoire au système après chaque requête (limite de 512 Mo)
+      ARROW_DEFAULT_MEMORY_POOL: system
+      MALLOC_ARENA_MAX: "2"
+      # Compte MinIO en lecture seule (governance/minio/restitution.json), jamais le compte racine
+      MINIO_RESTITUTION_USER: restitution
+      MINIO_RESTITUTION_PASSWORD: ${MINIO_RESTITUTION_PASSWORD:-restitution-dev-pwd}
+    volumes:
+      - ./apps/streamlit:/app:ro
+      - ./governance:/governance:ro
+    dns_opt: ["timeout:1", "attempts:1"]   # réponse rapide quand un conteneur testé est arrêté
+    mem_limit: 512m
+
 volumes:
   kafka_data:
   pg_data:

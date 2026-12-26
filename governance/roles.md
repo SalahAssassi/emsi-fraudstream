@@ -11,6 +11,7 @@ Mise en place : `bash scripts/setup_roles.sh` (idempotent). Mots de passe passé
 | **svc-ingestion** (compte de service Spark) | — | lecture | L/E | L/E | L/E | — | écriture (publication) |
 | **data-scientist** | data science | — | **refusé** | lecture | lecture | L/E artefacts | — |
 | **analyste-bi** | décisionnel | — | **refusé** | **refusé** | lecture | — | lecture (Superset) |
+| **restitution** (compte de service Streamlit) | — | offsets Kafka seulement | journal Delta seul (comptage) | journal Delta, `quality_results`, quarantaine | lecture | lecture (API) | — |
 | **analyste fraude** | équipe anti-fraude | — | — | — | alertes (via Superset) | — | lecture (Superset, rôle Gamma) |
 
 ## Implémentation

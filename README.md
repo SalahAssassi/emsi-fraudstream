@@ -22,7 +22,7 @@ cp .env.example .env      # puis choisir un vrai mot de passe dans .env
 | `core` | Kafka (KRaft), PostgreSQL, Kafka Connect/Debezium, Kafka UI, MinIO | ✅ testé |
 | `spark` | Spark 4.0 + Delta 4.0 (jobs Bronze/Silver/Gold/ML) | ✅ testé |
 | `mlops` | MLflow (serveur + registre), Airflow 2.10 (LocalExecutor) | ✅ testé |
-| `viz` | Superset 4.1, Prometheus 3.1, Grafana 11.4, exportateur de métriques | ✅ testé (preuves 23-24) |
+| `viz` | Superset 4.1, Prometheus 3.1, Grafana 11.4, exportateur de métriques, Streamlit | ✅ testé (preuves 23-24, 28) |
 | `gov` | non utilisé : catalogue « as code » à la place d'OpenMetadata (D38) | — |
 
 ```bash
@@ -75,9 +75,31 @@ MSYS_NO_PATHCONV=1 docker exec fraudstream-spark-1 spark-submit src/fraudspark/e
 # 8. Test de bout en bout (8 étapes : services, envoi, Bronze, Silver, scoring, Delta + Kafka, qualité, catalogue, accès)
 bash scripts/test_bout_en_bout.sh [client_id]
 ```
-Interfaces : Spark UI http://localhost:4040 (pendant un job) · Kafka UI http://localhost:8080 · API Kafka Connect http://localhost:8083 · Console MinIO http://localhost:9001 · MLflow http://localhost:5000 · Airflow http://localhost:8081 · Superset http://localhost:8088 · Grafana http://localhost:3000 · Prometheus http://localhost:9090
+Interfaces : Spark UI http://localhost:4040 (pendant un job) · Kafka UI http://localhost:8080 · API Kafka Connect http://localhost:8083 · Console MinIO http://localhost:9001 · MLflow http://localhost:5000 · Airflow http://localhost:8081 · Superset http://localhost:8088 · Grafana http://localhost:3000 · Prometheus http://localhost:9090 · Streamlit http://localhost:8501
 
 Arrêt : `docker compose --profile core stop` (ou `down` ; `down -v` supprime aussi les données).
+
+## Interface Streamlit
+Application de présentation en 7 pages : Accueil, Pilotage, Cube d'analyse, Alertes, Modèle ML, Flux temps réel, Gouvernance.
+
+**Prérequis :** tables Gold calculées (étapes 4 et 5) et compte MinIO `restitution`, créé par `bash scripts/setup_roles.sh`.
+
+| Profil ou service | Nécessaire pour |
+|---|---|
+| `core` | toutes les pages |
+| `mlflow` (profil `mlops`) | version en production sur la page Modèle ML (sinon, métriques seules depuis Gold) |
+| `spark` | inutile pour consulter ; sert à recalculer les tables |
+
+```bash
+docker compose --profile core up -d
+docker compose --profile core --profile mlops up -d mlflow
+docker compose --profile core --profile viz up -d streamlit        # construit l'image au premier lancement
+# -> http://localhost:8501 (autre port : variable STREAMLIT_PORT)
+
+docker compose --profile core --profile viz stop streamlit         # arrêter
+docker exec fraudstream-streamlit-1 python test_pages.py           # tester les 7 pages
+```
+Après une modification du code dans `apps/streamlit/` : `docker compose --profile core --profile viz restart streamlit`.
 
 ## Documentation
 - `docs/explications/` : une fiche par composant (rôle, choix, fonctionnement, questions).

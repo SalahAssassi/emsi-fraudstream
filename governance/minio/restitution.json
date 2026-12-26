@@ -1,0 +1,14 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {"Sid": "ListerGoldQualiteEtJournaux", "Effect": "Allow", "Action": ["s3:ListBucket"],
+     "Resource": ["arn:aws:s3:::lakehouse"],
+     "Condition": {"StringLike": {"s3:prefix": ["gold/*", "silver/quality_results/*", "silver/transactions_rejected/*",
+                                                "bronze/*/_delta_log/*", "silver/*/_delta_log/*"]}}},
+    {"Sid": "LireGoldEtQualite", "Effect": "Allow", "Action": ["s3:GetObject"],
+     "Resource": ["arn:aws:s3:::lakehouse/gold/*", "arn:aws:s3:::lakehouse/silver/quality_results/*",
+                  "arn:aws:s3:::lakehouse/silver/transactions_rejected/*"]},
+    {"Sid": "CompterLignesViaJournalDelta", "Effect": "Allow", "Action": ["s3:GetObject"],
+     "Resource": ["arn:aws:s3:::lakehouse/bronze/*/_delta_log/*", "arn:aws:s3:::lakehouse/silver/*/_delta_log/*"]}
+  ]
+}

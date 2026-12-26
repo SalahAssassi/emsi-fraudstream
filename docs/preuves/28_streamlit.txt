@@ -1,0 +1,39 @@
+# Preuve 28 — Interface Streamlit (26/12/2026)
+# 1) docker exec fraudstream-streamlit-1 python test_pages.py   (profils core + MLflow démarrés)
+[OK] accueil      données réelles ; erreurs : 0 ; fuites PII : 0
+
+[OK] pilotage     données réelles ; erreurs : 0 ; fuites PII : 0
+     Transactions = 1 852 394 | Taux de fraude = 0,52 % | Montant fraudé = 5,12 M$ | Pertes évitables = 1,05 M$
+[OK] cube         données réelles ; erreurs : 0 ; fuites PII : 0
+     Transactions = 1 852 394 | Fraudes = 9 651 | Taux de fraude = 0,52 % | Montant fraudé = 5,12 M$
+[OK] alertes      données réelles ; erreurs : 0 ; fuites PII : 0
+     Alertes = 2 144 | Fraudes confirmées = 1 733 | Part de vraies fraudes = 80,8 % | Montant des vraies fraudes = 1,05 M$
+[OK] modele       données réelles ; erreurs : 0 ; fuites PII : 0
+     Modèle en production = Random Forest | Version du registre = v2 | Seuil retenu = 0,87 | AUC-PR (test) = 0,874
+[OK] flux         données réelles ; erreurs : 0 ; fuites PII : 0
+     Débit actuel = mesure en cours | Messages de la dernière heure = 0 | Messages écrits depuis l'origine = 1 871 747 | Transactions Bronze = 1 854 394 | Transactions Silver = 1 854 233 | Transactions Gold = 1 854 214 | En quarantaine = 91
+[OK] gouvernance  données réelles ; erreurs : 0 ; fuites PII : 0
+     Tables cataloguées = 23 | Colonnes documentées = 234 | Colonnes PII directes, Bronze = 3 | Colonnes PII directes, Silver et Gold = 0
+
+# 2) Même test avec MinIO, Kafka et MLflow injoignables (ports erronés) : messages clairs, aucune erreur
+[OK] accueil      données réelles ; erreurs : 0 ; fuites PII : 0
+
+[OK] pilotage     4 avertissement(s) « non disponible » ; erreurs : 0 ; fuites PII : 0
+
+[OK] cube         1 avertissement(s) « non disponible » ; erreurs : 0 ; fuites PII : 0
+
+[OK] alertes      1 avertissement(s) « non disponible » ; erreurs : 0 ; fuites PII : 0
+
+[OK] modele       1 avertissement(s) « non disponible » ; erreurs : 0 ; fuites PII : 0
+
+[OK] flux         4 avertissement(s) « non disponible » ; erreurs : 0 ; fuites PII : 0
+
+[OK] gouvernance  données réelles ; erreurs : 0 ; fuites PII : 0
+     Tables cataloguées = 23 | Colonnes documentées = 234 | Colonnes PII directes, Bronze = 3 | Colonnes PII directes, Silver et Gold = 0
+
+# 3) Compte MinIO « restitution » : lecture des données Silver et Bronze refusée
+silver.transactions : 1,854,233 lignes comptées via le journal ; lecture des données : 403 Forbidden
+bronze.transactions : 1,854,394 lignes comptées via le journal ; lecture des données : 403 Forbidden
+
+# 4) Mémoire du conteneur après navigation (limite 512 Mo)
+fraudstream-streamlit-1 174.6MiB / 512MiB

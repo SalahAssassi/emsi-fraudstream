@@ -1,0 +1,12 @@
+# Interface Streamlit (image fraudstream-streamlit:1.0) — versions fixées
+streamlit==1.69.0
+pandas==3.1.2
+plotly==7.3.0
+# Lecture des tables Delta sur MinIO sans Spark ni JVM
+deltalake==1.7.0
+pyarrow==26.0.1
+duckdb==2.0.1
+# Offsets Kafka ; API MLflow et tests de disponibilité ; catalogue de gouvernance
+confluent-kafka==2.6.1
+requests==2.34.2
+PyYAML==6.0.5

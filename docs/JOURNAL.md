@@ -261,3 +261,28 @@ docker exec fraudstream-spark-1 spark-submit --driver-memory 3g src/fraudspark/s
 4. Les anciens fichiers de données sont supprimés physiquement : les lignes effacées ne sont plus lisibles par time travel ; on perd la possibilité de revenir aux versions antérieures.
 5. `build_catalogue.py` échoue si une colonne étiquetée `PII.direct` existe hors Bronze (test négatif fait), `inspect_silver.py` et le test de bout en bout vérifient l'absence des colonnes nominatives.
 </details>
+
+## Interface Streamlit (26/12) — **Testé**
+
+### Sources repérées avant de coder
+- **Existe :** Gold Delta sur MinIO (1 854 214 transactions, 14 585 alertes, étoile, agrégats), résultats Great Expectations et quarantaine (91 lignes), MLflow (3 modèles, Random Forest v2 en production), topics Kafka, catalogue et registre RGPD.
+- **En retard :** la base PostgreSQL `analytics` date du 11/12 ; `gold.fact_transactions` aussi, alors que Silver a reçu des lignes le 20/12.
+- **Manque :** État et date dans `gold.cube_fraude`, d'où le cube recalculé (D46). Le topic `fraud.alerts` ne conserve plus que 2 messages (rétention de 7 jours) : la page Alertes lit donc `gold.fraud_alerts`.
+
+### Ce qui a été fait
+- Application multipage `apps/streamlit/` dans un conteneur léger du profil `viz` (D43 à D47).
+- Compte MinIO `restitution` en lecture seule (`governance/minio/restitution.json`, `scripts/setup_roles.sh`).
+- Test automatique des 7 pages, avec et sans sources disponibles (preuve 28).
+
+### Erreurs et solutions
+| Problème | Solution |
+|---|---|
+| Mémoire à 575 Mo pendant un cube, limite à 512 Mo | lecture par petits lots et allocateurs qui rendent la mémoire : environ 190 Mo |
+| Test des composants en 8 s quand des conteneurs sont arrêtés | `dns_opt` avec un délai d'une seconde : 2 s |
+| Page Cube en erreur avec l'axe « Année » | valeurs manquantes entières (`pd.NA`) testées avec `pd.isna` |
+| Menu brut quand une sous-page est ouverte en premier après un redémarrage (`st.navigation` pas encore appelé) | multipage natif et menu commun dans `ui.entete()` |
+| Page Gouvernance en erreur si le catalogue manque | message « non disponible » |
+
+### Points à connaître
+- `gold.kpi_daily` compte 6 transactions de plus que `gold.fact_transactions` (11/12) : ce sont celles du client de test effacé ensuite (preuve 26). Relancer `gold.py` réaligne les deux tables.
+- À un score minimal de 0, seules 11,9 % des alertes sont de vraies fraudes : la règle « carte bloquée » en produit la majorité. Au seuil du modèle (0,87), la part monte à 80,8 %.
